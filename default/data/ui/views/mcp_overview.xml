@@ -14,7 +14,7 @@
 
   <row>
     <panel>
-      <title>MCP liveness — UP (fresh + active) · IDLE (fresh, no queries last hour) · STALE (no heartbeat ≥ 6 min)</title>
+      <title>MCP liveness — UP (fresh + active) · IDLE (fresh, no queries last hour) · STALE (no heartbeat ≥ 11 min)</title>
       <table>
         <search>
           <query>| `mcp_heartbeats`

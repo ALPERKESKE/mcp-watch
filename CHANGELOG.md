@@ -6,6 +6,37 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.1.1] — 2026-05-28
+
+Maintenance release. Three correctness/reliability fixes, no new features.
+All anti-pattern self-test fixtures (`regex_fixtures.csv`) pass.
+
+### Fixed
+
+- **Wide-time-range detection no longer has blind spots.** `is_overly_wide_time`
+  used a single regex that silently missed `-5w`…`-9w` windows (35–63 days) and
+  `-100d`…`-299d` windows (the alternation required ≥2 digits for weeks and a
+  leading 3–9 digit for days), and also missed `-10mon`/`-20mon`/`-10y` because
+  of the embedded `0`. The earliest modifier is now parsed into a number + unit
+  and normalized to days; the flag fires when the window is ≥ 30 days. Minutes
+  and seconds normalize to ~0 days and never flag (so `-30m` is not mistaken for
+  months). Added fixtures `wide_time_011`–`wide_time_016` and corrected the two
+  former `KNOWN_GAP` cases.
+- **MCP liveness no longer flips healthy servers to STALE.** The heartbeat
+  freshness window widened from 6 min to 11 min (`mcp_heartbeats`). The official
+  auto-heartbeat cron runs every 5 min (deliberately not tighter, to clear
+  AppInspect's gratuitous-cron check), so the old 6-min window left only ~1 min
+  of slack — a single delayed/contended scheduler run produced a false STALE.
+  11 min tolerates one fully missed run. (Also fixed the macro comment that said
+  120 s while the code used 360 s; the **MCP Overview** liveness panel title now
+  reads "≥ 11 min".)
+- **SAIA "ask" tool name aligned.** `mcp_rest_tool_infer` inferred
+  `saia_ask_question`, which did not match the catalog's `saia_ask_splunk_question`,
+  splitting that tool across two columns in the **User × Tool** matrix. Now
+  inferred as `saia_ask_splunk_question`.
+
+---
+
 ## [1.1.0] — 2026-05-27
 
 First update since the Splunkbase release of 1.0.0. Bundles two internal

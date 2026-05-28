@@ -32,8 +32,14 @@ wide_time_005,overly_wide_time,1,earliest=-1y,
 wide_time_006,overly_wide_time,0,earliest=-1h,
 wide_time_007,overly_wide_time,0,earliest=-7d,
 wide_time_008,overly_wide_time,0,earliest=-1d,
-wide_time_009,overly_wide_time,0,earliest=-5w,KNOWN_GAP: 5w is >30d but regex requires 2+ digits before w. v1.1 TODO.
-wide_time_010,overly_wide_time,0,earliest=-9d,KNOWN_GAP: single-digit days >7 not caught. v1.1 TODO.
+wide_time_009,overly_wide_time,1,earliest=-5w,FIXED: 35d normalized to days now flags (was KNOWN_GAP — 5w needed 2 digits)
+wide_time_010,overly_wide_time,0,earliest=-9d,9d < 30d threshold — correctly not flagged (threshold is 30d not 7d)
+wide_time_011,overly_wide_time,1,earliest=-180d,FIXED: 100-299d range used to escape (regex needed leading 3-9 digit)
+wide_time_012,overly_wide_time,1,earliest=-10mon,FIXED: embedded 0 broke old [1-9]+mon; 300d now flags
+wide_time_013,overly_wide_time,1,earliest=-8w,56d via week-to-day normalization
+wide_time_014,overly_wide_time,0,earliest=-29d,just below 30d threshold — must not flag
+wide_time_015,overly_wide_time,0,earliest=-30m,minutes must NOT be read as months (m != mon)
+wide_time_016,overly_wide_time,1,earliest=-2y,2y normalizes to 730d
 export_or_delete_001,export_or_delete,1,index=foo | outputcsv leak.csv,outputcsv to file
 export_or_delete_002,export_or_delete,1,index=_audit | outputlookup users.csv,outputlookup write
 export_or_delete_003,export_or_delete,1,index=foo | collect index=summary,collect into summary index
