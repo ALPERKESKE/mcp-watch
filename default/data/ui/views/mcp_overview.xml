@@ -42,7 +42,11 @@
       <title>Last MCP activity</title>
       <single>
         <search>
-          <query>search `internal_index` sourcetype=splunkd_access earliest=-24h | lookup mcp_user_agents useragent_pattern AS useragent OUTPUT client_label | where isnotnull(client_label) OR like(uri_path,"%/services/mcp%") | stats count as c latest(_time) as last_seen | eval mins=if(c=0,-1,round((now()-last_seen)/60)) | fields mins</query>
+          <!-- NOT [excluded_users]: without it the official MCP Server's own
+               housekeeping calls (splunk-system-user, same UA as real traffic)
+               keep this KPI green even with zero real agent activity.
+               c=0 -> null() so the empty state renders N/A instead of "-1 min ago". -->
+          <query>search `internal_index` sourcetype=splunkd_access NOT [ | inputlookup mcp_excluded_users | fields user ] | lookup mcp_user_agents useragent_pattern AS useragent OUTPUT client_label | where isnotnull(client_label) OR like(uri_path,"%/services/mcp%") | stats count as c latest(_time) as last_seen | eval mins=if(c=0,null(),round((now()-last_seen)/60)) | fields mins</query>
           <earliest>-24h</earliest>
           <latest>now</latest>
           <refresh>30s</refresh>

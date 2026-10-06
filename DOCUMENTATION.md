@@ -93,7 +93,6 @@ mcp_rest_calls      ──▶ mcp_rest_path
 (base: splunkd_access  (adds uri_path)
  for MCP users)
    │
-   ├─▶ eventtypes:  is_mcp_query, is_anti_pattern_query   (+ tags: mcp_activity, governance)
    ├─▶ saved searches (4 reports + 2 alerts, scheduled, offset cron)
    └─▶ 3 dashboards (Base-Search pattern: dispatch once, panels post-process)
 ```
@@ -125,11 +124,11 @@ mcp_rest_calls      ──▶ mcp_rest_path
 
 ### 3.3 Eventtypes & tags
 
-| Eventtype | Search | Tags |
-|---|---|---|
-| `is_mcp_query` | `` `mcp_audit_searches` `` | `mcp_activity` |
-| `is_anti_pattern_query` | `eventtype=is_mcp_query \| `mcp_antipattern_check` \| where antipattern_score > 0` | `mcp_activity`, `governance` |
-| `is_high_risk_query` *(v1.1)* | `eventtype=is_mcp_query \| `mcp_antipattern_check` \| `mcp_risk_score` \| where risk_band IN ("HIGH","CRITICAL")` | `mcp_activity`, `governance`, `risk` |
+Removed in v1.1.2. Splunk eventtype definitions cannot contain pipes or
+subsearches, so the v1.0 eventtypes (`is_mcp_query`, `is_anti_pattern_query`,
+`is_high_risk_query`) silently matched nothing — use the macros directly
+instead (`` `mcp_audit_searches` ``, piped through `` `mcp_antipattern_check` ``
+and `` `mcp_risk_score` ``).
 
 ### 3.4 Saved searches
 
@@ -141,7 +140,7 @@ mcp_rest_calls      ──▶ mcp_rest_path
 | `MCP-Watch - Anti-Pattern Offenders` | `10 * * * *` (hourly) | last 7 days | per-user count + per-pattern breakdown + `score_sum` + the offending SPL bodies |
 | `MCP-Watch - REST Endpoint Distribution` | `15 * * * *` (hourly) | last 24 h | top 30 REST `uri_path`s the agents called |
 | `MCP-Watch - Top SPLs` | `20 * * * *` (hourly) | last 24 h | top 20 most-frequent `spl_body`s + last-seen time |
-| `MCP-Watch - Heartbeat - Official MCP Server` *(v1.2)* | `*/5 * * * *` (every 5 min) | – | Upserts a row into `mcp_heartbeat` KV for `mcp_id=official` whenever the official Splunk MCP Server app is enabled. Paired with a 6-min freshness threshold in the dashboard (so AppInspect doesn't flag the cron as "gratuitous"). Writes nothing if the official server isn't installed. |
+| `MCP-Watch - Heartbeat - Official MCP Server` *(v1.2)* | `*/5 * * * *` (every 5 min) | – | Upserts a row into `mcp_heartbeat` KV for `mcp_id=splunk-mcp-server` whenever the official Splunk MCP Server app is enabled. Paired with an 11-min freshness threshold in the dashboard (cron deliberately kept at 5 min so AppInspect doesn't flag it as "gratuitous"). Writes nothing if the official server isn't installed. |
 
 **Alerts** (real-time-ish, run every 5 minutes over the last 15 minutes, 30-minute suppression, tracked):
 
@@ -169,7 +168,7 @@ Navigation (`MCP-Watch` app menu): **Getting Started** · **MCP Overview** (defa
 In-app onboarding for new installs. Shows current configuration (which users are in `mcp_users.csv`, audit/internal macros), live "is data flowing?" checks (count of MCP search events seen in the last 24 h), and inline instructions for filling the lookup. Open this first after install.
 
 ### 4.1 MCP Overview (`mcp_overview`)
-At-a-glance picture of the last 24 hours. Top row (v1.2): **MCP liveness — heartbeats** (per-MCP `● UP` / `○ STALE` from the `mcp_heartbeat` KV collection, decoupled from query activity, freshness ≤ 6 min). Following row, 5 KPIs in a single line:
+At-a-glance picture of the last 24 hours. Top row (v1.2): **MCP liveness — heartbeats** (per-MCP `● UP` / `○ STALE` from the `mcp_heartbeat` KV collection, decoupled from query activity, freshness ≤ 11 min). Following row, 5 KPIs in a single line:
 - **Last MCP activity** — minutes since the last MCP/agent REST call (green < 15m, amber, red).
 - **Queries (last 24h)** — total SPL queries run by MCP users.
 - **Active MCP users** — distinct MCP accounts seen.

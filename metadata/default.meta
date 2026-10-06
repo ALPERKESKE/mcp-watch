@@ -13,14 +13,6 @@ export = system
 access = read : [ * ], write : [ admin, power, sc_admin ]
 export = system
 
-[eventtypes]
-access = read : [ * ], write : [ admin, power, sc_admin ]
-export = system
-
-[tags]
-access = read : [ * ], write : [ admin, power, sc_admin ]
-export = system
-
 [savedsearches]
 access = read : [ * ], write : [ admin, power, sc_admin ]
 export = system

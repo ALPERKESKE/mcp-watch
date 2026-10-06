@@ -4,7 +4,7 @@
 
 When an AI agent (Claude, Cursor, …) talks to Splunk over the Model Context Protocol, it leaves a rich trail in `_audit` and `_internal` — but no native dashboard surfaces it. MCP-Watch turns those traces into an operations- and governance-ready view: which queries each agent runs, how often, how risky, against which indexes, and which MCP tools each user can reach.
 
-- **Version:** 1.1.1 · **License:** Apache 2.0
+- **Version:** 1.1.2 · **License:** Apache 2.0
 - **What's new since 1.0:**
   - **Multi-signal detection** — also catches **custom / community / non-official MCP servers** (no official provenance, generic user-agent) via REST-side user-agent matching + endpoint-based tool inference. New **MCP Detection (REST)** dashboard + `mcp_user_agents.csv` lookup. Splunk's reserved identities (`admin`, `splunk-system-user`, …) are excluded by default via `mcp_excluded_users.csv`.
   - **Unified Access &amp; Tools** — the access model works with the official `mcp_tool_execute` capability AND, where that's absent, falls back to the connecting account's **RBAC + REST-detected tool usage** (so custom MCPs aren't blank).
@@ -98,8 +98,8 @@ Catches MCP/agent clients that v1.0's provenance-only logic missed (custom / com
 
 The **MCP liveness — heartbeats** panel (first row of *MCP Overview*) shows per-MCP status using a fresh-heartbeat check in the `mcp_heartbeat` KV collection, layered with a recent-activity check:
 
-- **`● UP`** — heartbeat ≤ 6 min old **AND** at least one MCP query in the last hour. The MCP server is running and the agent is actively using it.
-- **`◐ IDLE`** — heartbeat ≤ 6 min old but **no** MCP queries in the last hour. The MCP server is running but its agent is idle (e.g., Cursor open in the background without an active conversation).
+- **`● UP`** — heartbeat ≤ 11 min old **AND** at least one MCP query in the last hour. The MCP server is running and the agent is actively using it.
+- **`◐ IDLE`** — heartbeat ≤ 11 min old but **no** MCP queries in the last hour. The MCP server is running but its agent is idle (e.g., Cursor open in the background without an active conversation).
 - **`○ STALE`** — no fresh heartbeat. The MCP server itself is down or has been disconnected.
 
 This separation matters for triage: *all* agents simultaneously IDLE often means the AI tool side is broken (Anthropic outage, IDE crashed), while *one* agent STALE while others are UP usually means that specific MCP server stopped.

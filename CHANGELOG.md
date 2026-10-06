@@ -6,6 +6,48 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.1.2] — 2026-10-06
+
+Maintenance release. Four dashboard-correctness fixes found in a full
+static + live review; no new features.
+
+### Fixed
+
+- **User × Tool matrix and Searchable-index-scope panels now see roles that
+  *inherit* `mcp_tool_execute`.** Both panels filtered roles with
+  `capabilities=mcp_tool_execute`, which only matches capabilities assigned
+  *directly* to the role. A role that inherits the capability through
+  `imported_roles` (e.g. an `mcp_agent` role importing `power`) matched
+  nothing, so the "official ✓ granted / ✗ denied" half of the matrix rendered
+  empty and capability-granted accounts with no REST traffic disappeared from
+  the index-scope panel entirely. Both subsearches now also match
+  `imported_capabilities=mcp_tool_execute`.
+- **"Last MCP activity" KPI no longer stays green on housekeeping traffic.**
+  The panel did not apply the `mcp_excluded_users` filter, so the official MCP
+  Server's own credential/housekeeping REST calls (run as `splunk-system-user`
+  with the same `Splunk_MCP_Server/*` user-agent as real traffic) kept the KPI
+  perpetually fresh even with zero real agent activity. The panel now excludes
+  those identities, and its empty state renders N/A instead of "-1 min ago".
+- **Activity Timeline's two REST panels now honor the time picker.** Their SPL
+  contained an inline `earliest=-24h`, which overrides the dispatched
+  `$tr.earliest$`/`$tr.latest$` tokens — picking any range outside the last
+  24 h produced empty or misleading panels. The inline modifier is removed and
+  the panel titles no longer claim "(24h)".
+- **Removed the non-functional eventtypes and tags.** Splunk eventtype
+  definitions cannot contain pipes or subsearches, so `is_mcp_query`,
+  `is_anti_pattern_query` and `is_high_risk_query` (and the tags bound to
+  them) silently matched nothing since v1.0. Verified live: the macro returned
+  events while `eventtype=is_mcp_query` returned 0 over the same range. Use
+  the macros directly instead.
+
+### Docs
+
+- README / DOCUMENTATION liveness text updated to the 11-min freshness window
+  shipped in 1.1.1 (both still said 6 min), and the heartbeat row now names
+  the real key `mcp_id=splunk-mcp-server` (was documented as `official`).
+
+---
+
 ## [1.1.1] — 2026-05-28
 
 Maintenance release. Three correctness/reliability fixes, no new features.
