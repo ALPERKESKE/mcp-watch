@@ -5,7 +5,7 @@
     "id": {
       "group": null,
       "name": "mcp_watch",
-      "version": "1.1.2"
+      "version": "1.2.0"
     },
     "author": [
       {
@@ -15,7 +15,7 @@
       }
     ],
     "releaseDate": null,
-    "description": "Zero-dependency visibility and governance for AI agents (MCP servers) operating against Splunk. Surfaces every SPL an MCP user runs, flags anti-patterns, and reports on REST/endpoint usage using only built-in _audit and _internal data.",
+    "description": "Zero-dependency visibility and governance for AI agents (MCP servers) operating against Splunk. Surfaces every SPL an MCP agent runs and which tool ran it, flags risky patterns, and reports on tool calls, auth failures and REST usage using only built-in _audit and _internal data.",
     "classification": {
       "intendedAudience": null,
       "categories": [],
@@ -42,5 +42,13 @@
   "tasks": null,
   "inputGroups": null,
   "incompatibleApps": null,
-  "platformRequirements": null
+  "platformRequirements": null,
+  "supportedDeployments": [
+    "_standalone",
+    "_distributed",
+    "_search_head_clustering"
+  ],
+  "targetWorkloads": [
+    "_search_heads"
+  ]
 }

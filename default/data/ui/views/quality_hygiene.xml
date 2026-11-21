@@ -1,9 +1,9 @@
 <dashboard version="1.1">
-  <label>Quality &amp; Hygiene</label>
-  <description>Does the MCP user write good SPL? Anti-pattern surfacing, breakdown, and offending queries.</description>
+  <label>Risk</label>
+  <description>Risky MCP queries over the last 7 days: what was flagged, how severe, and the queries behind it.</description>
 
   <search id="base_7d">
-    <query>`mcp_audit_searches` earliest=-7d latest=now | `mcp_spl_extract` | `mcp_antipattern_check` | `mcp_risk_score`</query>
+    <query>`mcp_audit_searches` | `mcp_spl_extract` | `mcp_antipattern_check` | `mcp_risk_score` | fields _time user spl_body mcp_tool time_window_days risk_score risk_band is_wildcard_index is_len_raw is_dbinspect_all is_no_time_bound is_overly_wide_time is_export_or_delete is_opaque_savedsearch</query>
     <earliest>-7d</earliest>
     <latest>now</latest>
   </search>
@@ -13,7 +13,7 @@
       <title>Risky queries % · MEDIUM+ (7d)</title>
       <html>
         <div style="text-align:left;margin:-8px 0 -14px 4px;position:relative;z-index:30;">
-          <span title="Risky queries % = share of MCP queries that reach the MEDIUM band or higher (risk_score &#8805; 3), over all MCP queries in the range. 0% = clean.&#10;&#10;Per-query risk_score weights:&#10;| outputcsv / outputlookup / collect / sendemail / delete   +15  (agent intent: data export or destruction — single fire = CRITICAL)&#10;index=*   +5&#10;dbinspect index=*   +4&#10;wide time window (&#8805;30d)   +3&#10;len(_raw)   +1&#10;no time bound   +0  (detected but not scored: MCP passes time range as API param, not in SPL text)&#10;bonus: off-hours &amp; risky   +2&#10;bonus: &gt;100k rows &amp; risky   +5&#10;&#10;Bands: CRIT &#8805;15 · HIGH &#8805;8 · MED &#8805;3 · LOW &#8805;1 (severity in the Risk band distribution panel)." style="cursor:help;color:#5ca3f7;font-size:17px;font-weight:bold;">&#9432;</span>
+          <span title="Risky queries % = share of MCP queries that reach the MEDIUM band or higher (risk_score &#8805; 3). 0% = clean.&#10;&#10;Per-query weights:&#10;export / script / delete command   +15  (single fire = CRITICAL)&#10;index=*   +5&#10;dbinspect index=*   +4&#10;time window &#8805; 30d (real dispatched range)   +3&#10;event search over all time   +3&#10;| savedsearch (body not inspectable)   +1&#10;len(_raw)   +1&#10;bonus: off-hours &amp; risky   +2&#10;bonus: &gt;100k rows &amp; risky   +5&#10;&#10;Bands: CRITICAL &#8805;15 · HIGH &#8805;8 · MEDIUM &#8805;3 · LOW &#8805;1." style="cursor:help;color:#5ca3f7;font-size:17px;font-weight:bold;">&#9432;</span>
         </div>
       </html>
       <single>
@@ -30,41 +30,28 @@
       </single>
     </panel>
     <panel>
-      <title>Queries with at least one hit</title>
-      <single>
-        <search base="base_7d">
-          <query>where risk_score > 0 | stats count</query>
-        </search>
-        <option name="drilldown">none</option>
-      </single>
-    </panel>
-    <panel>
-      <title>Worst offender (user)</title>
-      <single>
-        <search base="base_7d">
-          <query>stats sum(risk_score) as score by user | sort - score | head 1 | fields user</query>
-        </search>
-        <option name="drilldown">none</option>
-      </single>
-    </panel>
-    <panel>
       <title>Highest risk band (7d)</title>
       <single>
         <search base="base_7d">
-          <query>where risk_band != "NONE" | eval rank = case(risk_band="CRITICAL",4, risk_band="HIGH",3, risk_band="MEDIUM",2, risk_band="LOW",1, true(),0) | stats max(rank) as r | eval band = case(r=4,"CRITICAL", r=3,"HIGH", r=2,"MEDIUM", r=1,"LOW", true(),"NONE") | fields band</query>
+          <query>eval rank = case(risk_band="CRITICAL",4, risk_band="HIGH",3, risk_band="MEDIUM",2, risk_band="LOW",1, true(),0) | stats max(rank) as r | eval band = case(r=4,"CRITICAL", r=3,"HIGH", r=2,"MEDIUM", r=1,"LOW", true(),"NONE") | fields band</query>
         </search>
         <option name="drilldown">none</option>
-        <option name="colorBy">value</option>
-        <option name="useColors">1</option>
-        <option name="rangeColors">["0x53a051","0xf8be34","0xf58f39","0xd93f3c"]</option>
-        <option name="rangeValues">[1,2,3]</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Worst offender (account)</title>
+      <single>
+        <search base="base_7d">
+          <query>stats sum(risk_score) as score by user | where score > 0 | sort - score | head 1 | fields user | appendpipe [ stats count | where count=0 | eval user="none" | fields user ]</query>
+        </search>
+        <option name="drilldown">none</option>
       </single>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>Anti-pattern breakdown</title>
+      <title>What was flagged</title>
       <chart>
         <search base="base_7d">
           <query>stats
@@ -73,29 +60,19 @@
               sum(is_dbinspect_all)    as dbinspect_all,
               sum(is_no_time_bound)    as no_time_bound,
               sum(is_overly_wide_time) as wide_time_window,
-              sum(is_export_or_delete) as export_or_delete
+              sum(is_export_or_delete) as export_or_delete,
+              sum(is_opaque_savedsearch) as opaque_savedsearch
             | transpose
             | rename column as anti_pattern, "row 1" as hits
-            | eval anti_pattern = case(anti_pattern=="wildcard_index", "index=*", anti_pattern=="len_raw", "len(_raw)", anti_pattern=="dbinspect_all", "dbinspect index=*", anti_pattern=="no_time_bound", "no time bound", anti_pattern=="wide_time_window", "&gt;30d window", anti_pattern=="export_or_delete", "| outputcsv / | delete (export/destroy)", true(), anti_pattern)
+            | eval anti_pattern = case(anti_pattern=="wildcard_index", "index=*", anti_pattern=="len_raw", "len(_raw)", anti_pattern=="dbinspect_all", "dbinspect index=*", anti_pattern=="no_time_bound", "event search over all time", anti_pattern=="wide_time_window", "window of 30d or more", anti_pattern=="export_or_delete", "export / script / delete command", anti_pattern=="opaque_savedsearch", "| savedsearch (not inspectable)", true(), anti_pattern)
             | sort - hits</query>
         </search>
         <option name="charting.chart">bar</option>
+        <option name="charting.legend.placement">none</option>
       </chart>
     </panel>
     <panel>
-      <title>Hits by user</title>
-      <chart>
-        <search base="base_7d">
-          <query>where risk_score > 0 | stats sum(risk_score) as score by user | sort - score</query>
-        </search>
-        <option name="charting.chart">column</option>
-      </chart>
-    </panel>
-  </row>
-
-  <row>
-    <panel>
-      <title>Risk band distribution (7d)</title>
+      <title>Risk band distribution</title>
       <chart>
         <search base="base_7d">
           <query>where risk_score > 0
@@ -103,15 +80,6 @@
             | stats count by risk_band band_rank
             | sort band_rank
             | fields risk_band count</query>
-        </search>
-        <option name="charting.chart">pie</option>
-      </chart>
-    </panel>
-    <panel>
-      <title>Off-hours risk events (7d)</title>
-      <chart>
-        <search base="base_7d">
-          <query>where risk_score > 0 | eval bucket = if(is_off_hours = 1, "off-hours", "business-hours") | stats count by bucket</query>
         </search>
         <option name="charting.chart">pie</option>
       </chart>
@@ -124,12 +92,14 @@
       <table>
         <search base="base_7d">
           <query>where risk_score > 0
-            | stats count, max(risk_score) as max_score, values(risk_band) as risk_bands by spl_body
+            | stats count, max(risk_score) as max_score, values(risk_band) as risk_bands, values(user) as users, values(mcp_tool) as tools, max(time_window_days) as window_days by spl_body
             | sort - max_score - count
-            | head 20</query>
+            | head 20
+            | table max_score risk_bands users tools window_days count spl_body</query>
         </search>
-        <option name="drilldown">cell</option>
+        <option name="drilldown">none</option>
         <option name="wrap">true</option>
+        <option name="count">10</option>
       </table>
     </panel>
   </row>

@@ -1,6 +1,6 @@
 <dashboard version="1.1">
-  <label>MCP Access &amp; Tools</label>
-  <description>Which accounts act as MCP clients, what they can reach, and which tools they use. Works for the official Splunk MCP Server (capability model) and for custom / community MCP servers (RBAC + user-agent detection).</description>
+  <label>Access</label>
+  <description>Which accounts act as MCP clients, which tools they may and do use, what data they can reach, and which clients connect.</description>
 
   <fieldset submitButton="false">
     <input type="time" token="tr">
@@ -9,12 +9,28 @@
     </input>
   </fieldset>
 
+  <!-- Every `| rest` on this page is pinned to splunk_server=local: without it
+       a distributed search also asks every indexer, which returns the
+       indexers' own users/roles and corrupts the listing. -->
+
   <row>
     <panel>
-      <title>MCP accounts — capability-granted or detected by user-agent</title>
+      <title>MCP accounts</title>
       <table>
         <search>
-          <query>| rest /services/authentication/users | eval user=title, roles=mvjoin('roles',", "), cap=if(match(mvjoin('capabilities'," "),"mcp_tool_execute"),"mcp_tool_execute",null()) | fields user roles cap | search NOT [ | inputlookup mcp_excluded_users | fields user ] | join type=left user [ search `mcp_rest_clients` | stats count as rest_calls values(client_label) as detected_as by user ] | where isnotnull(cap) OR isnotnull(detected_as) | eval detected_via=mvjoin(mvappend(if(isnotnull(cap),"capability",null()),if(isnotnull(detected_as),"user-agent",null())),", ") | table user roles detected_as detected_via rest_calls | sort - rest_calls</query>
+          <query><![CDATA[| rest splunk_server=local /services/authentication/users
+            | eval user=title, roles=mvjoin('roles',", "), cap=if(match(mvjoin('capabilities'," "),"mcp_tool_execute"),"capability",null())
+            | fields user roles cap
+            | join type=left user [ search `mcp_rest_clients` | stats count as rest_calls values(client_label) as detected_as by user ]
+            | join type=left user [ search `mcp_audit_searches` | stats count as mcp_queries values(mcp_detected_by) as audit_signal by user ]
+            | join type=left user [ | inputlookup mcp_users.csv | eval listed="yes" | fields user listed ]
+            | join type=left user [ | inputlookup mcp_excluded_users | eval excluded="yes" | fields user excluded ]
+            | where (isnotnull(cap) AND isnull(excluded)) OR isnotnull(detected_as) OR isnotnull(audit_signal) OR isnotnull(listed)
+            | eval detected_via=mvjoin(mvappend(if(isnull(excluded),cap,null()), audit_signal, if(isnotnull(detected_as),"user-agent",null())),", ")
+            | fillnull value="no" listed
+            | fillnull value=0 mcp_queries rest_calls
+            | table user roles detected_via detected_as mcp_queries rest_calls listed
+            | sort - mcp_queries - rest_calls]]></query>
           <earliest>$tr.earliest$</earliest>
           <latest>$tr.latest$</latest>
           <refresh>2m</refresh>
@@ -24,27 +40,24 @@
         <option name="count">20</option>
       </table>
     </panel>
-    <panel>
-      <title>Access model</title>
-      <html>
-        <div style="padding:14px;font-size:12.5px;line-height:1.6;">
-          <b>Two ways an account is treated as an MCP client:</b>
-          <ul>
-            <li><b>Official Splunk MCP Server</b> — the role grants the <code>mcp_tool_execute</code> capability; tools come from the catalog and the <b>User × Tool matrix</b> shows ✓ granted / ✗ denied (from <code>mcp_tool_denied.csv</code>).</li>
-            <li><b>Custom / community MCP</b> — no such capability; the account is detected by its client <b>user-agent</b> (<code>mcp_user_agents.csv</code>) and tools are <b>inferred from REST endpoints</b>. The matrix then shows ✓ where the account actually used a tool.</li>
-          </ul>
-          Each tool always runs with the account's own Splunk RBAC — the real data boundary is the searchable index scope (below).
-        </div>
-      </html>
-    </panel>
   </row>
 
   <row>
     <panel>
-      <title>User × Tool matrix  (official: ✓ granted / ✗ denied · custom: ✓ used)</title>
+      <title>User × Tool — ✓ may use · ✓ used · ✗ denied by mcp_tool_denied.csv · ✗ USED denied but used · ● used without a capability grant</title>
       <table>
         <search>
-          <query>| inputlookup mcp_tool_catalog | stats values(tool) as tool | appendcols [ | rest /services/authentication/users | search [ | rest /services/authorization/roles | search capabilities=mcp_tool_execute OR imported_capabilities=mcp_tool_execute | rename title as roles | fields roles ] | search NOT [ | inputlookup mcp_excluded_users | rename user as title | fields title ] | stats values(title) as user ] | where isnotnull(user) | mvexpand user | mvexpand tool | join type=left user tool [ | inputlookup mcp_tool_denied | eval denied="yes" ] | eval cell=if(denied=="yes","✗","✓") | append [ search `mcp_rest_clients` | `mcp_rest_tool_infer` | stats count by user inferred_tool | rename inferred_tool as tool | eval cell="✓" ] | search NOT [ | inputlookup mcp_excluded_users | fields user ] | chart limit=0 values(cell) over user by tool</query>
+          <query><![CDATA[| inputlookup mcp_tool_catalog | stats values(tool) as tool
+            | appendcols [ | rest splunk_server=local /services/authentication/users | search [ | rest splunk_server=local /services/authorization/roles | search capabilities=mcp_tool_execute OR imported_capabilities=mcp_tool_execute | rename title as roles | fields roles ] | search NOT [ | inputlookup mcp_excluded_users | rename user as title | fields title ] | stats values(title) as user ]
+            | where isnotnull(user) | mvexpand user | mvexpand tool
+            | join type=left user tool [ | inputlookup mcp_tool_denied | eval denied="yes" ]
+            | eval policy=if(denied=="yes","denied","granted")
+            | fields user tool policy
+            | append [ search `mcp_audit_searches` | where mcp_detected_by="provenance" | stats count as used by user mcp_tool | rename mcp_tool as tool ]
+            | append [ search `mcp_rest_clients` | search user!="-" client_label!="Official Splunk MCP Server" | `mcp_rest_tool_infer` | stats count as used by user inferred_tool | rename inferred_tool as tool ]
+            | stats values(policy) as policy sum(used) as used by user tool
+            | eval cell=case(policy=="denied" AND used>0,"✗ USED", policy=="denied","✗", used>0 AND isnull(policy),"● used", used>0,"✓ used", true(),"✓")
+            | chart limit=0 values(cell) over user by tool]]></query>
           <earliest>$tr.earliest$</earliest>
           <latest>$tr.latest$</latest>
           <refresh>2m</refresh>
@@ -52,7 +65,7 @@
         </search>
         <option name="drilldown">none</option>
         <format type="color">
-          <colorPalette type="map">{"✗":#dc4e41,"✓":#53a051}</colorPalette>
+          <colorPalette type="map">{"✗":#dc4e41,"✗ USED":#a1160a,"✓":#9bd19a,"✓ used":#53a051,"● used":#f8be34}</colorPalette>
         </format>
       </table>
     </panel>
@@ -60,29 +73,33 @@
 
   <row>
     <panel>
-      <title>Tool usage by account (inferred from REST)</title>
-      <chart>
-        <search>
-          <query>search `mcp_rest_clients` | `mcp_rest_tool_infer` | chart limit=0 count over user by inferred_tool</query>
-          <earliest>$tr.earliest$</earliest>
-          <latest>$tr.latest$</latest>
-          <refresh>2m</refresh>
-          <refreshType>delay</refreshType>
-        </search>
-        <option name="charting.chart">bar</option>
-        <option name="charting.chart.stackMode">stacked</option>
-        <option name="charting.legend.placement">right</option>
-      </chart>
-    </panel>
-    <panel>
       <title>Searchable index scope per MCP account</title>
       <table>
         <search>
-          <query>| rest /services/authentication/users | eval user=title | fields user roles | mvexpand roles | search [ search `mcp_rest_clients` | stats count by user | fields user | append [ | rest /services/authentication/users | search [ | rest /services/authorization/roles | search capabilities=mcp_tool_execute OR imported_capabilities=mcp_tool_execute | rename title as roles | fields roles ] | rename title as user | fields user ] | dedup user ] | search NOT [ | inputlookup mcp_excluded_users | fields user ] | join type=left roles [ | rest /services/authorization/roles | eval roles=title, idx=mvjoin('srchIndexesAllowed',", ") | fields roles idx ] | stats values(roles) as roles values(idx) as searchable_indexes by user</query>
+          <query><![CDATA[| rest splunk_server=local /services/authentication/users | eval user=title | fields user roles | mvexpand roles
+            | search [ search `mcp_rest_clients` | stats count by user | fields user
+                | append [ search `mcp_audit_searches` | stats count by user | fields user ]
+                | append [ | inputlookup mcp_users.csv | fields user ]
+                | append [ | rest splunk_server=local /services/authentication/users | search [ | rest splunk_server=local /services/authorization/roles | search capabilities=mcp_tool_execute OR imported_capabilities=mcp_tool_execute | rename title as roles | fields roles ] | search NOT [ | inputlookup mcp_excluded_users | rename user as title | fields title ] | rename title as user | fields user ]
+                | dedup user ]
+            | join type=left roles [ | rest splunk_server=local /services/authorization/roles | eval roles=title, idx=mvjoin(mvdedup(mvappend('srchIndexesAllowed','imported_srchIndexesAllowed')),", ") | fields roles idx ]
+            | stats values(roles) as roles values(idx) as searchable_indexes by user
+            | eval searchable_indexes=mvjoin(searchable_indexes," | ")]]></query>
           <earliest>$tr.earliest$</earliest>
           <latest>$tr.latest$</latest>
           <refresh>5m</refresh>
           <refreshType>delay</refreshType>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+    <panel>
+      <title>MCP clients seen on REST (user-agent match or a hit on /services/mcp)</title>
+      <table>
+        <search>
+          <query>`mcp_rest_clients` | stats count as requests values(user) as users by client_label, useragent | sort - requests</query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
         </search>
         <option name="drilldown">none</option>
       </table>

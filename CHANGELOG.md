@@ -6,6 +6,124 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.2.0] — 2026-11-21
+
+Detection overhaul after a full review against a live Splunk 10.4 + Splunk MCP
+Server 1.1.3 instance. The headline: MCP traffic is now found through the
+provenance stamp in `_audit`, so the app works with **no lookup editing** for
+the official server. Several detections that silently did nothing are fixed.
+
+### Upgrade notes (behaviour changes)
+
+- **`mcp_audit_searches` now ends in transforming commands.** Custom searches
+  that appended `earliest=` / `user=` directly after the macro must move the
+  time range to dispatch settings and use `| search user=...`.
+- **`is_no_time_bound` has weight 3** (was 0) because it is now accurate — it
+  means "an event search that really ran over all time". Expect "Risky
+  queries %" to change.
+- **The four reports are no longer scheduled.** No dashboard ever read their
+  results; they only consumed scheduler slots. Re-enable scheduling locally if
+  you e-mail them.
+- **`admin` is no longer hidden from traffic-based detection** (REST, audit).
+  It stays hidden from the capability-based account list. `mcp_excluded_users.csv`
+  gains a `scope` column; a local copy without it keeps the old behaviour.
+- **Objects are no longer exported globally** (`export = system` removed).
+  Searches in other apps that used MCP-Watch macros must be moved into this app.
+- **Alerts are per-result with per-user suppression** and use a 5-minute
+  non-overlapping window.
+
+### Changed
+
+- **Dashboards consolidated from six to four**: *Overview*, *Activity*,
+  *Risk* (was Quality & Hygiene), *Access*. Getting Started and MCP Detection
+  (REST) are gone as separate pages — setup is a two-line note on Overview
+  (none is needed for the official server) and the REST client table lives on
+  Access. Low-value panels removed (unique / top SPL bodies, REST endpoint and
+  status-code charts, inferred-tool charts, off-hours pie). Reports and Search
+  moved under a single *More* menu. View ids are unchanged for the four that
+  remain, so bookmarks keep working.
+
+### Added
+
+- **Provenance-based detection.** Any search stamped
+  `provenance="MCP:<server>:<tool>"` is MCP traffic regardless of account.
+  New fields `mcp_tool`, `mcp_server`, `mcp_detected_by` on every query.
+- **Real time windows.** `time_window_days` from the inline `earliest=` or, when
+  the range was passed as an API parameter, from `apiStartTime` / `apiEndTime`
+  on the audit event.
+- **Query cost.** `result_count`, `event_count`, `scan_count`,
+  `total_run_time` joined from the `info=completed` audit event; new "Most
+  expensive queries" panel.
+- **MCP server telemetry** (`mcp_server_telemetry` macro, panels on
+  *Activity*) — tool calls by account and tool with latency, rejected logins
+  by source IP, SPL refused by the server's safety check.
+- **Alert - Unlisted MCP Account** — MCP-stamped searches from an account not
+  in `mcp_users.csv`.
+- **Alert - MCP Authentication Failures** — ≥ 5 rejected logins per source IP
+  in 15 minutes.
+- **`is_opaque_savedsearch`** flag for `| savedsearch` (what the
+  `splunk_run_saved_search` tool dispatches) — its body cannot be inspected.
+- **MCP endpoint detection.** A hit on `/services/mcp` marks an MCP client even
+  with a generic user-agent (`node`, `undici`, `curl`).
+- **Access matrix shows actual use**: `✓ used`, `● used`, and `✗ USED` for a
+  tool that your deny policy forbids but the account called anyway.
+- Overview: "Queries by MCP tool" and "MCP accounts seen" (registered /
+  unregistered) panels. Optional `user` field on heartbeat rows.
+- `app.manifest`: `supportedDeployments` and `targetWorkloads` declared.
+- Self-test fixtures: 51 → 80 cases, including dispatched-range cases.
+
+### Fixed
+
+- **`result_count > 100k` bonus never fired.** `result_count` exists only on
+  the completion event; the app read only `info=granted`.
+- **Wide-time detection was blind to MCP traffic.** It parsed only an inline
+  `earliest=-<n><unit>`; MCP servers pass the range out of band. Also missed:
+  `earliest=0` / `earliest=1` (all time), quarters, long unit names.
+- **Wildcard-index bypasses**: `index="*"`, `index IN (*)`, `index=_*` scored 0.
+- **Export / delete list incomplete**: `mcollect`, `meventcollect`,
+  `tscollect`, `sendalert`, `dump`, `script`, `run`, `runshellscript` added.
+- **Automatic `provenance` extraction is unreliable** — it returns the first
+  occurrence, which is the SPL text when the query itself mentions
+  `provenance=`. The real stamp is now extracted explicitly.
+- **Real MCP clients were not recognised on the REST side** — the shipped
+  user-agent patterns matched none of the clients actually observed.
+- **Liveness status was global, not per MCP** — one active agent turned every
+  fresh heartbeat to UP. Activity is now attributed per MCP; README states
+  plainly that the official heartbeat proves "app enabled", not "endpoint
+  answers".
+- **"Worst offender" named an account even when every score was 0.**
+- **"Highest risk band" carried colour options that cannot apply to a text
+  value**; removed.
+- **Alerts could drop offenders**: overlapping 15-minute windows plus a global
+  30-minute suppression hid a second account's violation.
+- **`| rest` calls were not pinned to the local search head** — in a
+  distributed search they also queried the indexers. All now use
+  `splunk_server=local`.
+- **Indexer-side `remote_*` audit copies** are excluded, so distributed
+  deployments do not multiply query counts.
+- **Index scope panel ignored inherited indexes** (`imported_srchIndexesAllowed`).
+- **Matrix mixed two tool vocabularies** (catalog names and REST-inferred
+  names) for official-server accounts.
+- **Telemetry fields were doubled** where the server app's JSON auto-extraction
+  and `spath` both applied, double-counting `stats ... by`.
+- Base searches now end in an explicit `| fields` list; Activity Timeline no
+  longer forces a 1-hour span on long ranges.
+
+### Removed
+
+- `default/setup.xml.disabled` (dead file carrying a personal default).
+- `export = system` on all objects.
+
+### Documentation
+
+- `DOCUMENTATION.md` rewritten: it described 1.1.1, listed wrong weights
+  (5/4/3/2/1), wrong lookup columns for `mcp_user_agents.csv`, and "v1.2
+  shipped" features under a 1.1.x version.
+- Stale comments corrected in `app.conf`, `savedsearches.conf`,
+  `default.meta`, `collections.conf`, `transforms.conf`.
+
+---
+
 ## [1.1.2] — 2026-10-06
 
 Maintenance release. Four dashboard-correctness fixes found in a full

@@ -2,16 +2,20 @@
 
 **Zero-dependency visibility & governance for AI agents (MCP servers) operating against Splunk.**
 
-When an AI agent (Claude, Cursor, …) talks to Splunk over the Model Context Protocol, it leaves a rich trail in `_audit` and `_internal` — but no native dashboard surfaces it. MCP-Watch turns those traces into an operations- and governance-ready view: which queries each agent runs, how often, how risky, against which indexes, and which MCP tools each user can reach.
+When an AI agent (Claude, Cursor, …) talks to Splunk over the Model Context Protocol, it leaves a rich trail in `_audit` and `_internal` — but no native dashboard surfaces it. MCP-Watch turns those traces into an operations- and governance-ready view: which queries each agent runs, through which MCP tool, over what time window, at what cost, how risky, and which accounts and source IPs are behind them.
 
-- **Version:** 1.1.2 · **License:** Apache 2.0
-- **What's new since 1.0:**
-  - **Multi-signal detection** — also catches **custom / community / non-official MCP servers** (no official provenance, generic user-agent) via REST-side user-agent matching + endpoint-based tool inference. New **MCP Detection (REST)** dashboard + `mcp_user_agents.csv` lookup. Splunk's reserved identities (`admin`, `splunk-system-user`, …) are excluded by default via `mcp_excluded_users.csv`.
-  - **Unified Access &amp; Tools** — the access model works with the official `mcp_tool_execute` capability AND, where that's absent, falls back to the connecting account's **RBAC + REST-detected tool usage** (so custom MCPs aren't blank).
-  - **Liveness heartbeats** — a dedicated **MCP liveness** panel shows per-MCP up/down, decoupled from query activity. The official server is auto-heartbeated; custom MCPs send their own heartbeat into the `mcp_heartbeat` KV collection.
-  - **Getting Started** dashboard — in-app setup guide + "is data flowing?" checks.
+- **Version:** 1.2.0 · **License:** Apache 2.0
+- **What's new in 1.2:**
+  - **Zero-configuration detection.** Every search the official Splunk MCP Server dispatches is stamped `provenance="MCP:Splunk_MCP_Server:<tool>"` in `_audit`. MCP-Watch now keys on that stamp, so agents appear on the dashboards and in the alerts **without editing any lookup**, for any account — and each query carries the exact MCP tool that ran it. `mcp_users.csv` remains for custom MCP servers that carry no provenance.
+  - **Real time windows.** The dispatched search range (which MCP servers pass as an API parameter, invisible in the SPL text) is read from the audit event. "Overly wide" and "all time" detection now reflect what actually ran.
+  - **Hardened detection.** `index="*"`, `index IN (*)`, `index=_*`, `earliest=0`, quarter/long-form units, `mcollect`, `sendalert`, `tscollect`, `script` and friends no longer slip through; `| savedsearch` is flagged as not inspectable.
+  - **MCP server telemetry** — tool-call latency, rejected logins, and SPL the server refused, from the official server's own log (on the *Activity* page).
+  - **Four dashboards instead of six** — Overview, Activity, Risk, Access.
+  - **Two new alerts** — *Unlisted MCP Account* and *MCP Authentication Failures*; all alerts are now suppressed per user instead of globally.
+  - **Query cost** — run time, events scanned and result count per query (joined from the audit completion event).
+  - See `CHANGELOG.md` for the full list, including what changed for upgraders.
 - **Dependencies:** none — no CIM, no Add-on Builder, no companion apps. Reads built-in `_audit` / `_internal` in place.
-- **Compatibility:** Splunk Enterprise & Cloud 9.x / 10.x.
+- **Compatibility:** Splunk Enterprise & Cloud 9.x / 10.x. Standalone, distributed and search-head-cluster deployments (install on search heads).
 - **No restart required** — ships only search-time knowledge objects (no index-time config, inputs, or binaries).
 - **AppInspect:** passes `--mode precert` and `--included-tags cloud` with **0 failures** (one informational notice that the app uses a KV-store collection — no action required).
 
@@ -19,115 +23,106 @@ When an AI agent (Claude, Cursor, …) talks to Splunk over the Model Context Pr
 
 ## Install
 
-1. **Install the app** — Splunk Web → *Apps → Install app from file*, or extract to `$SPLUNK_HOME/etc/apps/mcp_watch`. No restart needed.
-2. **Tell it who your agents are** — edit `lookups/mcp_users.csv` and list the Splunk username(s) your MCP server authenticates as:
+1. **Install the app** — Splunk Web → *Apps → Install app from file*, or extract to `$SPLUNK_HOME/etc/apps/mcp_watch`. No restart needed. On a search head cluster, deploy through the Deployer.
+2. **Official Splunk MCP Server: nothing else to do.** Open **Apps → MCP-Watch**; agents show up as soon as they run a query.
+3. **Register the accounts you expect** *(recommended; required for a custom MCP server)* — edit `lookups/mcp_users.csv`:
    ```csv
    user,role,description
    claude_mcp,mcp_agent,Primary Claude MCP service account
    cursor_mcp,mcp_agent,Cursor IDE MCP account
    ```
-   Anything listed here is treated as agent traffic across every dashboard, report, and alert. Admins can edit it in *Settings → Lookups → Lookup table files*.
-3. **(Splunk Cloud only)** if your audit/internal indexes are remapped, override the `audit_index` / `internal_index` macros in `local/macros.conf`.
-4. Wait ~5 minutes for the first scheduled searches to populate, then open **Apps → MCP-Watch → MCP Overview**.
+   - For a **custom / community MCP server** (no provenance stamp) this list is the only way its searches are recognised: every search by a listed user counts as agent traffic.
+   - For the **official server** it is an acknowledgement list: an account that produces MCP-stamped searches but is not listed raises the *Unlisted MCP Account* alert and shows as "NO — unregistered" on Overview.
+4. **(Splunk Cloud only)** if your audit/internal indexes are remapped, override the `audit_index` / `internal_index` macros in `local/macros.conf`.
 
-> **Confirm attribution:** `index=_audit action=search info=granted earliest=-1h | stats count by user` — the user(s) owning your MCP traffic should appear here and match `mcp_users.csv`.
+Viewers need read access to `_audit` and `_internal`.
+
+> **Confirm attribution:** `index=_audit action=search info=granted earliest=-1h | stats count by user` — the user(s) owning your MCP traffic should appear here.
 
 ---
 
-## Dashboards & panels
+## Dashboards
 
-### 0 · Getting Started — first-run setup
-In-app onboarding: how to populate `mcp_users.csv`, the current configuration, and live "is data flowing?" checks. Open this first after install.
+Four pages, plus *More* (reports and search).
 
-### 1 · MCP Overview — at-a-glance picture (last 24h)
+### Overview — last 24h
 | Panel | What it shows |
 |-------|---------------|
-| **MCP liveness — heartbeats** | *(first row)* Per-MCP `● UP` / `○ STALE` from the `mcp_heartbeat` KV collection — the primary status indicator (see *Liveness & heartbeats*). |
-| **Last MCP activity** | Minutes since the last MCP/agent REST call (green < 15m, amber, red). |
-| **Queries (last 24h)** | Total SPL queries run by MCP users. |
-| **Active MCP users** | Distinct MCP agents seen. |
-| **Risky queries % · MEDIUM+ (24h)** | Share of MCP queries that reach the MEDIUM risk band or higher (see *Risk scoring*). Bounded 0–100%. |
-| **Unique SPL bodies** | Distinct queries (deduplication signal). |
-| **Query volume — 15-min buckets** | Timechart of query rate. |
-| **Top 5 SPL bodies (24h)** | The most frequently run agent queries. |
+| **Last MCP activity** | Minutes since the last request from an MCP client (green < 15m, amber, red). |
+| **Queries / Active MCP accounts / Risky queries %** | Headline numbers. Risky = MEDIUM band or higher (see *Risk scoring*). |
+| **Query volume by account** | Timechart. |
+| **Queries by MCP tool** | Which MCP tool dispatched the searches (from provenance). |
+| **MCP accounts seen** | Per account: how it was detected, whether it is registered in `mcp_users.csv`, query count, max risk. |
+| **MCP server liveness** | Per-MCP heartbeat status (see *Liveness & heartbeats*). |
 
-### 2 · Activity Timeline — what happened, when
+### Activity — time-range picker + account filter
 | Panel | What it shows |
 |-------|---------------|
-| **Queries per hour** | Hourly query volume per user. |
-| **Latest 50 queries** | Most recent agent SPL with user + time. |
-| **REST endpoint distribution (24h)** | Which `splunkd` REST endpoints the agents hit (maps to tool semantics). |
-| **REST status code mix** | 2xx/4xx/5xx breakdown of MCP REST calls. |
+| **Queries over time** | Query volume per account. |
+| **Latest 50 queries** | Agent SPL with account, tool, real time window, risk band, run time and result count. |
+| **Most expensive queries** | Top queries by run time, with events scanned and results. |
+| **Tool calls — volume, failures, latency** | From the official MCP server's own log: per account and tool. |
+| **Rejected logins by source IP** | Invalid / expired tokens. |
+| **SPL refused by the MCP server and failed tool calls** | What the server rejected and why. |
 
-### 3 · Quality & Hygiene — does the agent write good SPL? (7d)
+The last three read `_internal` sourcetype `mcp_monitoring_dashboard` and stay empty when the official Splunk MCP Server app is not installed on the search head.
+
+### Risk — last 7 days
 | Panel | What it shows |
 |-------|---------------|
-| **Risky queries % · MEDIUM+ (7d)** | Share of MCP queries at MEDIUM band or higher. The **ⓘ** by the title explains the formula on hover. |
-| **Queries with at least one hit** | Count of queries that tripped any anti-pattern. |
-| **Worst offender (user)** | The agent with the highest cumulative risk. |
-| **Highest risk band (7d)** | Worst single-query band reached (LOW…CRITICAL). |
-| **Anti-pattern breakdown** | Hit counts per anti-pattern (wildcard index, `len(_raw)`, no time bound, …). |
-| **Hits by user** | Anti-pattern hits grouped by agent. |
-| **Risk band distribution (7d)** | How many queries fell into NONE/LOW/MEDIUM/HIGH/CRITICAL. |
-| **Off-hours risk events (7d)** | Risky queries run before 07:00 / after 19:00. |
-| **Top offending queries** | The actual SPL bodies driving the score, with band + user. |
+| **Risky queries % · MEDIUM+** | The **ⓘ** by the title lists the weights on hover. |
+| **Highest risk band / Worst offender** | Worst single-query band; account with the highest cumulative risk ("none" when clean). |
+| **What was flagged** | Hit counts per pattern. |
+| **Risk band distribution** | Risky queries per band. |
+| **Top offending queries** | The SPL bodies driving the score, with band, accounts, tools and window. |
 
-### 4 · MCP Access & Tools — who can do what *(unified: official + custom)*
-Works whether or not the official MCP Server is present. With the official server, it uses the `mcp_tool_execute` capability + tool catalog; otherwise it derives access from the connecting account's RBAC + REST-detected tool usage.
+### Access — time-range picker
 | Panel | What it shows |
 |-------|---------------|
-| **MCP accounts** | Accounts treated as MCP clients — via the `mcp_tool_execute` capability **or** user-agent detection — with their roles. |
-| **User × Tool matrix** | Per account × tool — **✓ granted / ✗ denied** (official, from `mcp_tool_denied.csv`) and **✓ used** (custom, inferred from REST). |
-| **Tool usage by account** | Stacked chart of inferred tool usage per account. |
-| **Searchable index scope per MCP account** | The real data boundary — which indexes each MCP account's roles may search. |
-
-### 5 · MCP Detection (REST) — *new in 1.1*
-Catches MCP/agent clients that v1.0's provenance-only logic missed (custom / community MCP servers, federation gateways).
-| Panel | What it shows |
-|-------|---------------|
-| **MCP / agent clients detected by user-agent** | `splunkd_access` clients whose user-agent matches `mcp_user_agents.csv` — request count, distinct endpoints, users. |
-| **REST activity by inferred tool** | Endpoint-based fallback tool attribution (e.g. `/search/jobs` → run_query) when provenance is absent. |
-| **Top REST endpoints from MCP / agent clients** | Which REST endpoints non-official clients hit. |
-| **Detection signal coverage** | Official-provenance clients vs. those detected by user-agent only. |
-
-> Detection is driven by `lookups/mcp_user_agents.csv` (wildcard user-agent patterns). Tune it for your environment — generic patterns like `python-httpx*` may match non-MCP automation.
+| **MCP accounts** | Every account that is an MCP client by any signal — capability, provenance, registration, user-agent — with roles and volumes. |
+| **User × Tool** | Policy vs. actual use: **✓** may use · **✓ used** · **✗** off-limits by your policy · **✗ USED** off-limits but used (violation) · **● used** used without a capability grant on record. |
+| **Searchable index scope per MCP account** | The real data boundary — which indexes each account's roles may search (own + inherited). |
+| **MCP clients seen on REST** | Clients whose user-agent matches `mcp_user_agents.csv` or that hit the MCP endpoint (`/services/mcp`) — where custom / community MCP servers surface. `admin` is not filtered here. |
 
 ---
 
 ## Liveness &amp; heartbeats
 
-The **MCP liveness — heartbeats** panel (first row of *MCP Overview*) shows per-MCP status using a fresh-heartbeat check in the `mcp_heartbeat` KV collection, layered with a recent-activity check:
+The **MCP server liveness** panel on *Overview* reads the `mcp_heartbeat` KV collection and layers real query activity on top, **per MCP**:
 
-- **`● UP`** — heartbeat ≤ 11 min old **AND** at least one MCP query in the last hour. The MCP server is running and the agent is actively using it.
-- **`◐ IDLE`** — heartbeat ≤ 11 min old but **no** MCP queries in the last hour. The MCP server is running but its agent is idle (e.g., Cursor open in the background without an active conversation).
-- **`○ STALE`** — no fresh heartbeat. The MCP server itself is down or has been disconnected.
+- **`● UP`** — heartbeat ≤ 11 min old **and** this MCP ran at least one query in the last hour.
+- **`◐ IDLE`** — fresh heartbeat, but this MCP ran no queries in the last hour.
+- **`● ALIVE`** — fresh heartbeat from a custom MCP whose row has no `user`, so activity cannot be attributed to it.
+- **`○ STALE`** — no fresh heartbeat.
 
-This separation matters for triage: *all* agents simultaneously IDLE often means the AI tool side is broken (Anthropic outage, IDE crashed), while *one* agent STALE while others are UP usually means that specific MCP server stopped.
+How activity is attributed: the official server by its provenance stamp; a custom MCP by the optional `user` field on its heartbeat row (the Splunk account it authenticates as).
 
-- **Official Splunk MCP Server** → auto-heartbeated for you: the scheduled search *MCP-Watch - Heartbeat - Official MCP Server* writes a heartbeat every 5 min while the app is enabled. No setup needed.
-- **Custom / external MCP** → must send its own heartbeat (it runs outside Splunk, so that is the only reliable liveness signal). Have the MCP, or a sidecar next to it, upsert one row every ~60s — for example:
+- **Official Splunk MCP Server** → auto-heartbeated: the scheduled search *MCP-Watch - Heartbeat - Official MCP Server* writes a heartbeat every 5 min while the app is enabled. **This proves the app is installed and enabled, not that the endpoint answers** — read it together with the queries column and the tool-call panels on *Activity*.
+- **Custom / external MCP** → must send its own heartbeat. Have the MCP, or a sidecar next to it, upsert one row every ~60s:
 
 ```bash
 curl -sk -u <user>:<pass> \
   "https://<splunk-host>:8089/servicesNS/nobody/mcp_watch/storage/collections/data/mcp_heartbeat/batch_save" \
   -H "Content-Type: application/json" \
-  -d "[{\"_key\":\"my-mcp\",\"mcp_id\":\"my-mcp\",\"last_seen\":$(date +%s),\"host\":\"$(hostname)\",\"kind\":\"custom\"}]"
+  -d "[{\"_key\":\"my-mcp\",\"mcp_id\":\"my-mcp\",\"last_seen\":$(date +%s),\"host\":\"$(hostname)\",\"kind\":\"custom\",\"user\":\"my_mcp_account\"}]"
 ```
 
-Schedule it (cron `* * * * *`, a sidecar, or inside the MCP itself). No heartbeat sender ⇒ that MCP shows `○ STALE` (the official server is the exception — it is auto-heartbeated).
+The sending account needs write access to the collection (roles `admin`, `power` or `sc_admin` by default; extend in `local.meta`).
 
 ---
 
 ## Risk scoring
 
-Each query gets a **risk score** = weighted sum of detected anti-patterns, plus situational bonuses:
+Each query gets a **risk score** = weighted sum of detected patterns, plus situational bonuses:
 
 | Signal | Weight |
 |--------|:------:|
-| `\| outputcsv` / `\| outputlookup` / `\| collect` / `\| sendemail` / `\| delete` | **+15** |
-| wildcard index (`index=*`) | +5 |
+| export / script / destroy command — `outputcsv`, `outputlookup`, `collect`, `mcollect`, `meventcollect`, `tscollect`, `sendemail`, `sendalert`, `dump`, `script`, `run`, `runshellscript`, `delete` | **+15** |
+| wildcard index — `index=*`, `index="*"`, `index=_*`, `index IN (*)` | +5 |
 | `dbinspect index=*` | +4 |
-| overly-wide time window (≥ 30d) | +3 |
+| overly-wide time window (≥ 30 days, real dispatched range) | +3 |
+| event search over all time (no bound at all) | +3 |
+| `\| savedsearch` — body not inspectable | +1 |
 | `len(_raw)` | +1 |
 | *bonus:* off-hours (before 07:00 / after 19:00) **and** risky | +2 |
 | *bonus:* huge result set (> 100k rows) **and** risky | +5 |
@@ -136,37 +131,43 @@ Each query gets a **risk score** = weighted sum of detected anti-patterns, plus 
 
 The headline KPI is **Risky queries %** — the share of queries at the **MEDIUM band or higher** (`risk_score ≥ 3`), bounded 0–100%, lower is better.
 
-> **`is_export_or_delete` is the only single-fire CRITICAL.** This flag isn't a "sloppy SPL" pattern — it captures *agent intent* to write data out (`| outputcsv`, `| outputlookup`, `| collect`, `| sendemail`) or destroy data (`| delete`). For an MCP service account these commands are almost never legitimate, so one fire alone tips into CRITICAL and triggers the dedicated alert.
+**Where the time window comes from.** An inline `earliest=` in the SPL wins (as in Splunk itself); otherwise the dispatched range on the audit event (`apiStartTime` / `apiEndTime`) is used. "All time" means an event search with neither — generating commands such as `| rest` or `| inputlookup` are exempt because they have no time dimension.
 
-> **`is_no_time_bound` has weight 0** — still detected (and reported in dashboards for transparency), but does not contribute to risk. MCP servers pass the search time range as an API parameter (out-of-band from the SPL text), so the signal would otherwise fire on virtually every MCP query and saturate the score with noise. Override the weight in `local/macros.conf` if you need it counted in a human-SPL context.
+**Known limits of pattern matching.** The checks read the SPL text: a pattern inside a quoted string literal still matches (false positive), absolute date strings in `earliest=` are not parsed, and the body of a saved search run through `| savedsearch` / the `splunk_run_saved_search` tool is invisible (hence its own flag).
 
 ---
 
-## Reports (scheduled) & alerts
+## Reports & alerts
 
-**Reports** (feed the dashboards):
-- `MCP-Watch - Daily Query Volume` — per-user daily query counts (7d).
-- `MCP-Watch - Anti-Pattern Offenders` — per-user weighted risk breakdown (7d).
-- `MCP-Watch - REST Endpoint Distribution` — top REST endpoints per agent (24h).
+**Reports** (on demand — not scheduled; the dashboards run their own searches):
+- `MCP-Watch - Daily Query Volume` — per-account daily query counts (7d).
+- `MCP-Watch - Anti-Pattern Offenders` — per-account weighted risk breakdown (7d).
+- `MCP-Watch - REST Endpoint Distribution` — top REST endpoints (24h).
 - `MCP-Watch - Top SPLs` — most frequent agent queries (24h).
-- `MCP-Watch - Heartbeat - Official MCP Server` — auto-heartbeats the official server every 5 min (liveness); writes nothing if that app isn't installed.
 
-**Alerts:**
-- `MCP-Watch - Alert - Export or Delete Command Used` — **severity 5 (CRITICAL)**, fires when an MCP user runs `| outputcsv`, `| outputlookup`, `| collect`, `| sendemail`, or `| delete`. Single occurrence is worth waking someone up.
-- `MCP-Watch - Alert - Wildcard Index Used` — severity 4, fires on `index=*`.
-- `MCP-Watch - Alert - Overly Wide Time Range` — severity 3, fires on > ~30d windows.
+**Alerts** (scheduled; tracked in *Triggered Alerts*, no action wired by default — attach e-mail / webhook as needed). Each offending query is its own alert and suppression is **per user**, so one noisy account never hides another:
 
-**Self-test:** `MCP-Watch - Self-Test - Anti-Pattern Regex` (manual) — validates the detection regex against `lookups/regex_fixtures.csv`; all-PASS means the patterns are correct.
+| Alert | Fires when | Severity | Schedule |
+|---|---|---|---|
+| `Alert - Export or Delete Command Used` | an agent runs an export / script / destroy command | 5 (critical) | every 5 min |
+| `Alert - Wildcard Index Used` | an agent searches all indexes | 4 | every 5 min |
+| `Alert - Overly Wide Time Range` | an agent's search spans ≥ 30 days, or all time | 3 | every 5 min |
+| `Alert - MCP Authentication Failures` | one source IP gets ≥ 5 rejected MCP logins in 15 min | 4 | every 5 min |
+| `Alert - Unlisted MCP Account` | an account not in `mcp_users.csv` runs MCP-stamped searches | 3 | hourly |
+
+**Scheduled housekeeping:** `MCP-Watch - Heartbeat - Official MCP Server` (every 5 min; writes nothing if that app isn't installed).
+
+**Self-test:** `MCP-Watch - Self-Test - Anti-Pattern Regex` (manual) — validates detection against `lookups/regex_fixtures.csv` (80 cases); all-PASS means the patterns behave as documented.
 
 ---
 
 ## Access model (important)
 
-In the official Splunk MCP Server, **tool enablement is global** (`mcp_tools_enabled` KV store, no per-user field). Per-user reality is:
+In the official Splunk MCP Server, **tool enablement is global** (no per-user field). Per-user reality is:
 - **Can a user call MCP tools at all?** → the `mcp_tool_execute` capability (granted via role).
 - **What data can they reach?** → their own Splunk RBAC (searchable index scope).
 
-The **User × Tool matrix** therefore reflects a **governance policy** you maintain in `lookups/mcp_tool_denied.csv` (rows of `user,tool` you consider off-limits). It is a *visibility/intent* layer — the MCP server v1.x does not enforce per-tool-per-user denial itself. For hard enforcement, restrict the underlying capability the tool needs, or front the MCP server with a policy proxy.
+The **User × Tool matrix** therefore shows two things side by side: a **governance policy** you maintain in `lookups/mcp_tool_denied.csv` (rows of `user,tool` you consider off-limits) and **what each account actually used**. The policy is a *visibility/intent* layer — the MCP server does not enforce per-tool-per-user denial — which is exactly why a **✗ USED** cell matters. For hard enforcement, restrict the underlying capability the tool needs, or front the MCP server with a policy proxy.
 
 ---
 
@@ -174,20 +175,23 @@ The **User × Tool matrix** therefore reflects a **governance policy** you maint
 
 | File | Purpose |
 |------|---------|
-| `mcp_users.csv` | **Required.** The Splunk username(s) treated as MCP agents. |
+| `mcp_users.csv` | Registered MCP service accounts (`user,role,description`). Optional for the official server, **required for custom MCP servers**. |
+| `mcp_excluded_users.csv` | Splunk-internal identities (`user,scope,reason`). `scope=all` → filtered everywhere; `scope=capability` → hidden only from the capability-based account list (the default `admin` row). |
 | `mcp_tool_denied.csv` | Optional governance deny policy (`user,tool`); drives the ✗ cells in the access matrix. |
 | `mcp_tool_catalog.csv` | Reference catalog of MCP tool names + categories. |
-| `mcp_user_agents.csv` | Wildcard user-agent patterns used to detect non-official / custom MCP clients on the REST side. |
-| `mcp_heartbeat` *(KV)* | Liveness heartbeats — one row per MCP (`mcp_id`, `last_seen`, `host`, `kind`); upserted by the MCP/sidecar. |
-| `regex_fixtures.csv` | Test fixtures for the anti-pattern self-test. |
+| `mcp_user_agents.csv` | Wildcard user-agent patterns (`useragent_pattern,client_label`, case-insensitive) used to label MCP clients on the REST side. |
+| `mcp_heartbeat` *(KV)* | Liveness heartbeats — one row per MCP (`mcp_id`, `last_seen`, `host`, `kind`, optional `user`). |
+| `regex_fixtures.csv` | Test fixtures for the detection self-test. |
 
 ---
 
-## Notes & soft dependencies
+## Notes & limits
 
-- Some signals are richest with the *official Splunk MCP Server* (provenance `MCP:Splunk_MCP_Server:*`, endpoint `/services/mcp`, the `mcp_tool_execute` capability). With a different or absent MCP server, MCP-Watch falls back to user-agent detection, REST-inferred tools, RBAC, and heartbeats — panels degrade gracefully (never error).
-- The **MCP Access & Tools** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). The other three dashboards only need read access to `_audit` and `_internal`.
-- **Privacy:** processes audit metadata only. No data leaves your Splunk environment. No telemetry.
+- **What is and is not seen.** With the official Splunk MCP Server everything is automatic (provenance + server telemetry). A custom MCP server is seen through `mcp_users.csv` (its searches), `mcp_user_agents.csv` / the MCP endpoint (its REST calls) and its heartbeat. A custom MCP that searches through a shared account nobody registered, with a generic user-agent, is **not** detected.
+- **Distributed deployments.** Install on search heads. Indexer-side `remote_*` audit copies are ignored and all `| rest` calls are pinned to the local search head. The server-telemetry panels read the official server's log from `_internal`; in a search head cluster, forward the search heads' `_internal` to the indexers (standard practice) so every member sees it.
+- **Permissions.** The **Access** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). Everything else only needs read access to `_audit` and `_internal`.
+- **Nothing is exported globally** — macros, lookups and searches are private to the app.
+- **Privacy:** processes audit metadata only. No data leaves your Splunk environment. No telemetry of its own.
 
 ---
 

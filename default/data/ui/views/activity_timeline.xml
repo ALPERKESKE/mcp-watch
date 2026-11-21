@@ -1,6 +1,6 @@
 <dashboard version="1.1">
-  <label>Activity Timeline</label>
-  <description>Drill into individual MCP queries and the REST endpoints driving them.</description>
+  <label>Activity</label>
+  <description>Individual MCP queries — which tool ran them, over what time window, what they cost — plus what the MCP server itself logged: tool latency, rejected logins and refused SPL.</description>
 
   <fieldset submitButton="false" autoRun="true">
     <input type="time" token="tr">
@@ -11,32 +11,43 @@
       </default>
     </input>
     <input type="dropdown" token="user_filter" searchWhenChanged="true">
-      <label>MCP user</label>
+      <label>MCP account</label>
       <default>*</default>
       <choice value="*">All</choice>
       <fieldForLabel>user</fieldForLabel>
       <fieldForValue>user</fieldForValue>
       <search>
-        <query>| inputlookup mcp_users.csv | fields user</query>
+        <query>`mcp_audit_searches` | stats count by user | fields user | sort user</query>
+        <earliest>$tr.earliest$</earliest>
+        <latest>$tr.latest$</latest>
       </search>
     </input>
   </fieldset>
 
   <search id="base_queries">
-    <query>`mcp_audit_searches` user="$user_filter$" | `mcp_spl_extract`</query>
+    <query>`mcp_audit_searches` | search user="$user_filter$" | `mcp_spl_extract` | `mcp_antipattern_check` | `mcp_risk_score` | fields _time user spl_body mcp_tool time_window_days is_no_time_bound risk_band result_count scan_count total_run_time</query>
+    <earliest>$tr.earliest$</earliest>
+    <latest>$tr.latest$</latest>
+  </search>
+
+  <!-- Official Splunk MCP Server telemetry (_internal). Empty when that app
+       is not installed on this search head. -->
+  <search id="base_tel">
+    <query>`mcp_server_telemetry` | fields _time event_type username source_ip tool_name is_success status_code execution_time_seconds error_message rpc_method</query>
     <earliest>$tr.earliest$</earliest>
     <latest>$tr.latest$</latest>
   </search>
 
   <row>
     <panel>
-      <title>Queries per hour</title>
+      <title>Queries over time</title>
       <chart>
         <search base="base_queries">
-          <query>timechart span=1h count by user useother=f</query>
+          <query>timechart count by user useother=f</query>
         </search>
         <option name="charting.chart">column</option>
         <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.legend.placement">bottom</option>
       </chart>
     </panel>
   </row>
@@ -46,38 +57,64 @@
       <title>Latest 50 queries</title>
       <table>
         <search base="base_queries">
-          <query>sort - _time | head 50 | table _time, user, spl_body</query>
+          <query>sort - _time | head 50 | eval time_window=case(is_no_time_bound=1,"all time", isnotnull(time_window_days), tostring(time_window_days)." d", true(),"n/a") | table _time, user, mcp_tool, time_window, risk_band, total_run_time, result_count, spl_body | rename mcp_tool as tool, total_run_time as "run time (s)", result_count as results</query>
         </search>
-        <option name="drilldown">cell</option>
+        <option name="drilldown">none</option>
         <option name="wrap">true</option>
+        <option name="count">10</option>
+        <format type="color" field="risk_band">
+          <colorPalette type="map">{"CRITICAL":#d93f3c,"HIGH":#f58f39,"MEDIUM":#f8be34,"LOW":#b6c75a,"NONE":#53a051}</colorPalette>
+        </format>
       </table>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>REST endpoint distribution (selected range)</title>
-      <chart>
-        <search>
-          <!-- No inline earliest= here: an in-SPL time modifier overrides the
-               dispatched $tr$ tokens and silently pins the panel to 24h. -->
-          <query>`mcp_rest_calls` | `mcp_rest_path` | stats count by uri_path | sort - count | head 15</query>
-          <earliest>$tr.earliest$</earliest>
-          <latest>$tr.latest$</latest>
+      <title>Most expensive queries (by run time)</title>
+      <table>
+        <search base="base_queries">
+          <query>where isnotnull(total_run_time) | sort - total_run_time | head 10 | table _time, user, mcp_tool, total_run_time, scan_count, result_count, spl_body | rename mcp_tool as tool, total_run_time as "run time (s)", scan_count as "events scanned", result_count as results</query>
         </search>
-        <option name="charting.chart">pie</option>
-      </chart>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <option name="count">5</option>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Tool calls — volume, failures, latency (MCP server log)</title>
+      <table>
+        <search base="base_tel">
+          <query>where rpc_method="tools/call" AND (event_type="tool_call_complete" OR is_success="false") | search username="$user_filter$" | stats count as calls sum(eval(if(is_success="false",1,0))) as failed avg(execution_time_seconds) as avg_s perc95(execution_time_seconds) as p95_s by username tool_name | eval avg_s=round(avg_s,3), p95_s=round(p95_s,3) | sort - calls</query>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
     </panel>
     <panel>
-      <title>REST status code mix</title>
-      <chart>
-        <search>
-          <query>`mcp_rest_calls` | stats count by status | sort - count</query>
-          <earliest>$tr.earliest$</earliest>
-          <latest>$tr.latest$</latest>
+      <title>Rejected logins by source IP</title>
+      <table>
+        <search base="base_tel">
+          <query>where event_type="auth_failure" | stats count as failures values(error_message) as error latest(_time) as last_failure by source_ip | convert ctime(last_failure) | sort - failures</query>
         </search>
-        <option name="charting.chart">bar</option>
-      </chart>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>SPL refused by the MCP server and failed tool calls</title>
+      <table>
+        <search base="base_tel">
+          <query>where rpc_method="tools/call" AND is_success="false" | search username="$user_filter$" | sort - _time | head 50 | table _time username source_ip tool_name error_message</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <option name="count">5</option>
+      </table>
     </panel>
   </row>
 

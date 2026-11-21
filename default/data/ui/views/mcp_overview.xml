@@ -1,55 +1,27 @@
 <dashboard version="1.1">
-  <label>MCP Overview</label>
-  <description>At-a-glance picture of MCP / AI-agent activity in this Splunk instance over the last 24 hours.</description>
+  <label>Overview</label>
+  <description>MCP / AI-agent activity in this Splunk instance over the last 24 hours. Agents are found automatically through the MCP provenance stamp in _audit; accounts in mcp_users.csv are added on top.</description>
 
-  <!--
-    Performance pattern: a single Base Search drives the KPI panels below.
-    Splunk dispatches the heavy `mcp_audit_searches` once; each panel post-processes.
-  -->
+  <!-- One base search drives the panels below; the trailing `fields` keeps
+       the post-process payload small and explicit. -->
   <search id="base_24h">
-    <query>`mcp_audit_searches` earliest=-24h latest=now | `mcp_spl_extract` | `mcp_antipattern_check` | `mcp_risk_score`</query>
+    <query>`mcp_audit_searches` | `mcp_spl_extract` | `mcp_antipattern_check` | `mcp_risk_score` | fields _time user mcp_tool mcp_server mcp_detected_by risk_score</query>
     <earliest>-24h</earliest>
     <latest>now</latest>
   </search>
 
   <row>
     <panel>
-      <title>MCP liveness — UP (fresh + active) · IDLE (fresh, no queries last hour) · STALE (no heartbeat ≥ 11 min)</title>
-      <table>
-        <search>
-          <query>| `mcp_heartbeats`
-            | append [ search `mcp_audit_searches` earliest=-1h latest=now | stats count | eval _activity_marker=1 ]
-            | eventstats max(count) as activity_1h
-            | where isnull(_activity_marker)
-            | fillnull value=0 activity_1h
-            | eval status=case(fresh=0,"○ STALE", fresh=1 AND activity_1h>0,"● UP", true(),"◐ IDLE"),
-                   last_heartbeat=strftime(last_seen,"%Y-%m-%d %H:%M:%S")
-            | table mcp_id status kind host age_seconds last_heartbeat
-            | sort mcp_id</query>
-          <refresh>30s</refresh>
-          <refreshType>delay</refreshType>
-        </search>
-        <option name="drilldown">none</option>
-        <format type="color" field="status">
-          <colorPalette type="map">{"● UP":#53a051,"◐ IDLE":#f8be34,"○ STALE":#dc4e41}</colorPalette>
-        </format>
-      </table>
-    </panel>
-  </row>
-
-  <row>
-    <panel>
       <title>Last MCP activity</title>
       <single>
         <search>
-          <!-- NOT [excluded_users]: without it the official MCP Server's own
-               housekeeping calls (splunk-system-user, same UA as real traffic)
-               keep this KPI green even with zero real agent activity.
-               c=0 -> null() so the empty state renders N/A instead of "-1 min ago". -->
-          <query>search `internal_index` sourcetype=splunkd_access NOT [ | inputlookup mcp_excluded_users | fields user ] | lookup mcp_user_agents useragent_pattern AS useragent OUTPUT client_label | where isnotnull(client_label) OR like(uri_path,"%/services/mcp%") | stats count as c latest(_time) as last_seen | eval mins=if(c=0,null(),round((now()-last_seen)/60)) | fields mins</query>
+          <!-- Any request from an MCP client (known user-agent or a hit on
+               /services/mcp). Splunk-internal identities are filtered inside
+               the macro. c=0 -> null() renders N/A. -->
+          <query>`mcp_rest_clients` | stats count as c latest(_time) as last_seen | eval mins=if(c=0,null(),round((now()-last_seen)/60)) | fields mins</query>
           <earliest>-24h</earliest>
           <latest>now</latest>
-          <refresh>30s</refresh>
+          <refresh>1m</refresh>
           <refreshType>delay</refreshType>
         </search>
         <option name="drilldown">none</option>
@@ -61,19 +33,16 @@
       </single>
     </panel>
     <panel>
-      <title>Queries (last 24h)</title>
+      <title>Queries (24h)</title>
       <single>
         <search base="base_24h">
           <query>stats count</query>
         </search>
         <option name="drilldown">none</option>
-        <option name="colorBy">value</option>
-        <option name="rangeColors">["0x53a051","0x0877a6"]</option>
-        <option name="rangeValues">[1]</option>
       </single>
     </panel>
     <panel>
-      <title>Active MCP users</title>
+      <title>Active MCP accounts</title>
       <single>
         <search base="base_24h">
           <query>stats dc(user) as users</query>
@@ -96,40 +65,87 @@
         <option name="useColors">1</option>
       </single>
     </panel>
-    <panel>
-      <title>Unique SPL bodies</title>
-      <single>
-        <search base="base_24h">
-          <query>stats dc(spl_body) as bodies</query>
-        </search>
-        <option name="drilldown">none</option>
-      </single>
-    </panel>
   </row>
 
   <row>
     <panel>
-      <title>Query volume — 15-min buckets</title>
+      <title>Query volume by account</title>
       <chart>
         <search base="base_24h">
-          <query>timechart span=15m count by user useother=f</query>
+          <query>timechart span=30m count by user useother=f</query>
         </search>
         <option name="charting.chart">column</option>
         <option name="charting.chart.stackMode">stacked</option>
         <option name="charting.legend.placement">bottom</option>
       </chart>
     </panel>
+    <panel>
+      <title>Queries by MCP tool</title>
+      <chart>
+        <search base="base_24h">
+          <query>stats count by mcp_tool | sort - count</query>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.legend.placement">none</option>
+      </chart>
+    </panel>
   </row>
 
   <row>
     <panel>
-      <title>Top 5 SPL bodies (24h)</title>
+      <title>MCP accounts seen — "listed" = registered in mcp_users.csv</title>
       <table>
         <search base="base_24h">
-          <query>stats count by spl_body | sort - count | head 5</query>
+          <query>stats count as queries values(mcp_detected_by) as detected_by dc(mcp_tool) as tools max(risk_score) as max_risk by user | lookup mcp_users user OUTPUT user AS _listed | eval listed=if(isnotnull(_listed),"yes","NO — unregistered") | fields user listed detected_by queries tools max_risk | sort - queries</query>
         </search>
-        <option name="drilldown">cell</option>
+        <option name="drilldown">none</option>
+        <format type="color" field="listed">
+          <colorPalette type="map">{"yes":#53a051,"NO — unregistered":#f8be34}</colorPalette>
+        </format>
       </table>
+    </panel>
+    <panel>
+      <title>MCP server liveness (heartbeat ≤ 11 min = alive)</title>
+      <table>
+        <search>
+          <!-- Activity is attributed PER MCP: the official server by its
+               provenance stamp, a custom MCP by the `user` on its heartbeat
+               row. A custom heartbeat without `user` can only be ALIVE. -->
+          <query><![CDATA[| `mcp_heartbeats`
+            | eval user=coalesce(user,"")
+            | join type=left user [ search `mcp_audit_searches` | stats count as user_activity by user ]
+            | appendcols [ search `mcp_audit_searches` | where like(mcp_provenance,"MCP:Splunk_MCP_Server:%") | stats count as official_activity ]
+            | eventstats max(official_activity) as official_activity
+            | where isnotnull(mcp_id)
+            | eval activity_1h=case(kind=="official-server", coalesce(official_activity,0), user!="", coalesce(user_activity,0), true(), null())
+            | eval status=case(fresh=0,"○ STALE", isnull(activity_1h),"● ALIVE", activity_1h>0,"● UP", true(),"◐ IDLE"),
+                   last_heartbeat=strftime(last_seen,"%Y-%m-%d %H:%M:%S"),
+                   queries_last_hour=coalesce(tostring(activity_1h),"n/a")
+            | table mcp_id status queries_last_hour last_heartbeat
+            | sort mcp_id
+            | appendpipe [ stats count | where count=0 | eval mcp_id="(no heartbeat yet)" | fields mcp_id ]]]></query>
+          <earliest>-60m</earliest>
+          <latest>now</latest>
+          <refresh>1m</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="drilldown">none</option>
+        <format type="color" field="status">
+          <colorPalette type="map">{"● UP":#53a051,"● ALIVE":#53a051,"◐ IDLE":#f8be34,"○ STALE":#dc4e41}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <html>
+        <div style="padding:6px 12px;font-size:12px;line-height:1.6;color:#6b7785;">
+          <b>Setup.</b> Official Splunk MCP Server: nothing to configure. Custom MCP server: add its Splunk account to
+          <code>mcp_users.csv</code> (<a href="/manager/mcp_watch/data/lookup-table-files">Lookup table files</a>).
+          Liveness: UP = queried in the last hour · IDLE = alive, no queries · STALE = no heartbeat. Details in the app's <code>README.md</code>.
+        </div>
+      </html>
     </panel>
   </row>
 
