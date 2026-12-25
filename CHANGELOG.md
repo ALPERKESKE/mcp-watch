@@ -31,6 +31,9 @@ monitoring. Tested on Splunk 9.4 and 10.4 with Splunk MCP Server 1.1.3.
   either direction and `index!=...`.
 - **Alerts** *First-Time Index or Tool*, *Query Volume Spike* and *Bulk Raw
   Data Read*; KV collection `mcp_baseline`; "First-time use" panel.
+- **Alert** *MCP Account Permissions Changed*: roles, rights or searchable
+  indexes of an MCP account changed, also when only its role was edited.
+  Checked hourly; KV collection `mcp_permissions`.
 - **Settings menu** with three pages, for administrators only. *Alert settings*: switch each alert on or
   off, test it, see what triggered. *Mail settings*: the list of e-mail
   recipients. *Lookup settings*: edit the five lists in the browser. Uses the
@@ -60,6 +63,8 @@ monitoring. Tested on Splunk 9.4 and 10.4 with Splunk MCP Server 1.1.3.
 - **Tool matrix**: `saia_*` calls never appeared, and a denied tool used by an
   account without the MCP capability was not reported as a violation. The table
   now lists tools as rows and only those used or denied.
+- *Overview* and *Risk* said "0 min ago" and a green "0 %" when there was
+  nothing to show; they now say "no data".
 - Documentation: not every MCP tool runs as a search; tool access can be mapped
   to roles since MCP server 1.3.
 

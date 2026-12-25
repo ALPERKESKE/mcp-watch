@@ -49,7 +49,7 @@ Four dashboards, a *Settings* menu (alerts, mail, lookups) and *More* (reports a
 ### Overview — last 24h
 | Panel | What it shows |
 |-------|---------------|
-| **Last MCP activity** | Minutes since the last request from an MCP client (green < 15m, amber, red). |
+| **Last MCP activity** | Minutes since the last request from an MCP client (green < 15m, amber, red); "no data" if there was none in 24 h. |
 | **Queries / Active accounts / Risky queries** | Headline numbers. Risky = MEDIUM band or higher (see *Risk scoring*). |
 | **Queries by account** | Timechart. |
 | **Queries by tool** | Which MCP tool dispatched the searches (from provenance). |
@@ -175,9 +175,12 @@ The headline KPI is **Risky queries %** — the share of queries at the **MEDIUM
 | `Alert - First-Time Index or Tool` | an account uses an index or tool for the first time (after 7 days of learning) | 3 | hourly |
 | `Alert - Query Volume Spike` | ≥ 50 queries in an hour and > 3× the account's usual active hour | 3 | hourly |
 | `Alert - MCP Authentication Failures` | one source IP gets ≥ 5 rejected MCP logins in 15 min | 4 | every 5 min |
+| `Alert - MCP Account Permissions Changed` | the roles, rights or searchable indexes of an MCP account changed, also through an edited or inherited role | 4 | hourly |
 | `Alert - Unlisted MCP Account` | an account not in `mcp_users.csv` runs MCP-stamped searches | 3 | hourly |
 
-**Scheduled housekeeping:** `MCP-Watch - Heartbeat - Official MCP Server` (every 5 min; writes nothing if that app isn't installed) and `MCP-Watch - Baseline - Indexes and Tools per Account` (hourly; learns what each account uses, needed by the *First-Time* alert). Neither is an alert; leave both on.
+**Scheduled housekeeping:** `MCP-Watch - Heartbeat - Official MCP Server` (every 5 min; writes nothing if that app isn't installed) and `MCP-Watch - Baseline - Indexes and Tools per Account` (hourly; learns what each account uses, needed by the *First-Time* alert) and `MCP-Watch - Baseline - Permissions per Account` (hourly; needed by the *Permissions Changed* alert). None of them is an alert; leave them on.
+
+**About *Permissions Changed*:** the first check of an account only records it. A change that is undone within the same hour can be missed, and the alert does not say who made it. A Splunk upgrade or a new app that adds capabilities to a role is reported too, once per account.
 
 **Self-test:** `MCP-Watch - Self-Test - Anti-Pattern Regex` (manual) — validates detection against `lookups/regex_fixtures.csv` (128 cases); all-PASS means the patterns behave as documented.
 
@@ -194,7 +197,7 @@ What an account can do is decided in Splunk and in the MCP server, not here:
 
 ### Harden the agent account
 
-An account that has, or inherits, the `admin` role can edit this app's macros and lists and thereby switch its own monitoring off. Only `admin` and `sc_admin` may write here (`power` no longer can), but that does not stop an agent that *is* an admin. Give agents a dedicated role that inherits from `user`, add `mcp_tool_execute` and limit its searchable indexes. **roles** on *Access* shows who still has too much.
+An account that has, or inherits, the `admin` role can edit this app's macros and lists and thereby switch its own monitoring off. Only `admin` and `sc_admin` may write here (`power` no longer can), but that does not stop an agent that *is* an admin. Give agents a dedicated role that inherits from `user`, add `mcp_tool_execute` and limit its searchable indexes. Mind that index access is inherited too, and `user` may search every non-internal index (`*`) by default: narrow it with *Disallowed indexes* on the agent role, or do not inherit from `user`. *Index access* on *Access* shows the result. **roles** on *Access* shows who still has too much.
 
 ---
 
@@ -214,6 +217,7 @@ Lists you edit are shipped as `*.csv.default`; Splunk turns them into `*.csv` on
 | `mcp_user_agents.csv` | Wildcard user-agent patterns (`useragent_pattern,client_label`, case-insensitive) used to label MCP clients on the REST side. |
 | `mcp_heartbeat` *(KV)* | Liveness heartbeats — one row per MCP (`mcp_id`, `last_seen`, `host`, `kind`, optional `user`). |
 | `mcp_baseline` *(KV)* | Indexes and tools each account has used, with first / last use. Maintained hourly. |
+| `mcp_permissions` *(KV)* | Roles, rights and searchable indexes of each MCP account at the last hourly check, and the last change. Readable by administrators only. |
 | `regex_fixtures.csv` | Test fixtures for the detection self-test. |
 
 ---

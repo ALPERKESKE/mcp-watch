@@ -131,6 +131,7 @@ All lists you edit are shipped as `<name>.csv.default`. Splunk renames such a fi
 - **`mcp_tool_denied.csv`** — `user,tool`. Your governance deny policy. Not enforced by the MCP server.
 - **`regex_fixtures.csv`** — `test_id,anti_pattern,expected,search,notes,apiStartTime,apiEndTime,search_et,search_lt,result_count,sensitive_list,info,raw` (`raw` = a whole audit event, to test the parsing). 128 cases for the self-test. Add a row whenever you change detection.
 - **`mcp_baseline`** (KV) — `user, kind, value, first_seen, last_seen, added`; `kind` is `index`, `tool` or `account`; `added` is when the row was written. Delete an account's rows to make it learn again.
+- **`mcp_permissions`** (KV) — `user, items, checked, changed, added, removed`; the lists are joined with `|`, an item is `role x`, `role y (via x)`, `index z`, `blocked index z` or `right c`. `added` / `removed` describe the last change, `changed` its time (empty until the first one). Read and write: `admin`, `sc_admin`. Delete a row to start that account afresh.
 - **`mcp_heartbeat`** (KV) — `mcp_id, last_seen, host, kind, user`. One row per MCP server.
 
 ### 3.3 Saved searches
@@ -145,6 +146,8 @@ All lists you edit are shipped as `<name>.csv.default`. Splunk renames such a fi
 | `Alert - Bulk Raw Data Read` | `22 * * * *` | `-61m@m … -1m@m` | severity 4; suppress by `user` 4 h |
 | `Alert - First-Time Index or Tool` | `12 * * * *` | rows added to `mcp_baseline` in the last 125 min | severity 3; suppress by `user,kind,value` 24 h |
 | `Baseline - Indexes and Tools per Account` | `10 * * * *` | `-61m@m … -1m@m` | not an alert; writes `mcp_baseline`, so keep it scheduled |
+| `Alert - MCP Account Permissions Changed` | `16 * * * *` | changes recorded in `mcp_permissions` in the last 125 min | severity 4; suppress by `user,changed_at` 24 h |
+| `Baseline - Permissions per Account` | `14 * * * *` | `-61m@m … -1m@m` (to find accounts) | not an alert; writes `mcp_permissions`, so keep it scheduled |
 | `Alert - Query Volume Spike` | `17 * * * *` | `-7d@h … @h` | severity 3; suppress by `user` 4 h |
 | `Alert - Unlisted MCP Account` | `7 * * * *` | `-61m@m … -1m@m` | severity 3; suppress by `user` 24 h |
 | `Heartbeat - Official MCP Server` | `*/5` | – | upserts `splunk-mcp-server` into `mcp_heartbeat` while the app is enabled |

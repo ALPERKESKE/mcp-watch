@@ -13,16 +13,20 @@
   <row>
     <panel>
       <title>Last MCP activity</title>
-      <single>
+      <single rejects="$no_activity$">
         <search>
           <!-- Any request from an MCP client (known user-agent or a hit on
                /services/mcp). Splunk-internal identities are filtered inside
-               the macro. c=0 -> null() renders N/A. -->
-          <query>`mcp_rest_clients` | stats count as c latest(_time) as last_seen | eval mins=if(c=0,null(),round((now()-last_seen)/60)) | fields mins</query>
+               the macro. Without any, the panel says "no data" (state=none). -->
+          <query>`mcp_rest_clients` | stats count as c latest(_time) as last_seen | eval mins=if(c=0,null(),round((now()-last_seen)/60)), state=if(c=0,"none","ok") | table mins state</query>
           <earliest>-24h</earliest>
           <latest>now</latest>
           <refresh>1m</refresh>
           <refreshType>delay</refreshType>
+          <done>
+            <condition match="'result.state'==&quot;none&quot;"><set token="no_activity">1</set></condition>
+            <condition><unset token="no_activity"></unset></condition>
+          </done>
         </search>
         <option name="drilldown">none</option>
         <option name="unit">min ago</option>
@@ -31,6 +35,9 @@
         <option name="rangeValues">[15,60]</option>
         <option name="useColors">1</option>
       </single>
+      <html depends="$no_activity$">
+        <div class="mcpw-nodata">no data</div>
+      </html>
       <html>
         <div class="mcpw-panel-note">Last request from an MCP client.</div>
       </html>
@@ -61,9 +68,13 @@
     </panel>
     <panel>
       <title>Risky queries</title>
-      <single>
+      <single rejects="$no_queries$">
         <search base="base_24h">
-          <query>eval _r=if(risk_score>=3,1,0) | stats count as total sum(_r) as risky | eval pct=if(total>0,round(100*risky/total),0) | fields pct</query>
+          <query>eval _r=if(risk_score>=3,1,0) | stats count as total sum(_r) as risky | eval pct=if(total>0,round(100*risky/total),null()), state=if(total>0,"ok","none") | table pct state</query>
+          <done>
+            <condition match="'result.state'==&quot;none&quot;"><set token="no_queries">1</set></condition>
+            <condition><unset token="no_queries"></unset></condition>
+          </done>
         </search>
         <option name="drilldown">none</option>
         <option name="unit">%</option>
@@ -73,6 +84,9 @@
         <option name="rangeValues">[10,40]</option>
         <option name="useColors">1</option>
       </single>
+      <html depends="$no_queries$">
+        <div class="mcpw-nodata">no data</div>
+      </html>
       <html>
         <div class="mcpw-panel-note">Rated MEDIUM or higher, last 24 hours.</div>
       </html>

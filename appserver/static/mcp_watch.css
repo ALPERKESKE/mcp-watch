@@ -15,3 +15,4 @@
 /* Explanation at the bottom of a panel; the title stays short. */
 .mcpw-panel-note { font-size: 12px; line-height: 1.5; opacity: .75; }
 .mcpw-tip { border-bottom: 1px dotted currentColor; cursor: help; }
+.mcpw-nodata { padding: 22px 0 26px; font-size: 28px; text-align: center; opacity: .6; }

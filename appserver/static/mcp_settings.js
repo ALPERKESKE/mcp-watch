@@ -20,7 +20,7 @@ require([
     var SEVERITY = { 1: 'Info', 2: 'Low', 3: 'Medium', 4: 'High', 5: 'Critical', 6: 'Critical' };
     // Alerts that count or compare within their own time window: testing them
     // over 24 h would report things the real alert never fires on.
-    var OWN_WINDOW = ['MCP Authentication Failures', 'Bulk Raw Data Read', 'Query Volume Spike', 'First-Time Index or Tool'];
+    var OWN_WINDOW = ['MCP Authentication Failures', 'Bulk Raw Data Read', 'Query Volume Spike', 'First-Time Index or Tool', 'MCP Account Permissions Changed'];
 
     var service = mvc.createService({ owner: 'nobody', app: APP });
     var $alerts = $('#mcpw-alerts');

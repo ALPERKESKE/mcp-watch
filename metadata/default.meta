@@ -31,3 +31,10 @@ access = read : [ * ], write : [ admin, power, sc_admin ]
 
 [transforms/mcp_heartbeat]
 access = read : [ * ], write : [ admin, power, sc_admin ]
+
+# Who may do what is nobody else's business: administrators only.
+[collections/mcp_permissions]
+access = read : [ admin, sc_admin ], write : [ admin, sc_admin ]
+
+[transforms/mcp_permissions]
+access = read : [ admin, sc_admin ], write : [ admin, sc_admin ]

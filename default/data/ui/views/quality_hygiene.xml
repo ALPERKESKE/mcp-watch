@@ -11,9 +11,13 @@
   <row>
     <panel>
       <title>Risky queries</title>
-      <single>
+      <single rejects="$no_queries$">
         <search base="base_7d">
-          <query>eval _r=if(risk_score>=3,1,0) | stats count as total sum(_r) as risky | eval pct=if(total>0,round(100*risky/total),0) | fields pct</query>
+          <query>eval _r=if(risk_score>=3,1,0) | stats count as total sum(_r) as risky | eval pct=if(total>0,round(100*risky/total),null()), state=if(total>0,"ok","none") | table pct state</query>
+          <done>
+            <condition match="'result.state'==&quot;none&quot;"><set token="no_queries">1</set></condition>
+            <condition><unset token="no_queries"></unset></condition>
+          </done>
         </search>
         <option name="drilldown">none</option>
         <option name="unit">%</option>
@@ -23,6 +27,9 @@
         <option name="rangeValues">[10,40]</option>
         <option name="useColors">1</option>
       </single>
+      <html depends="$no_queries$">
+        <div class="mcpw-nodata">no data</div>
+      </html>
       <html>
         <div class="mcpw-panel-note">Rated MEDIUM or higher. <span class="mcpw-tip" title="Risky queries % = share of MCP queries that reach the MEDIUM band or higher (risk_score &#8805; 3). 0% = clean.&#10;&#10;Per-query weights:&#10;export / script / delete command   +15  (single fire = CRITICAL)&#10;sensitive index (your list)   +8&#10;index=*   +5&#10;| ai (results sent to a language model)   +5&#10;dbinspect index=*   +4&#10;time window &#8805; 30d (real dispatched range)   +3&#10;event search over all time   +3&#10;10,000+ raw rows without aggregation   +3&#10;| savedsearch, macro or SPL2 (not inspectable)   +1&#10;len(_raw)   +1&#10;bonus: off-hours &amp; risky   +2&#10;bonus: &gt;100k rows &amp; risky   +5&#10;&#10;Bands: CRITICAL &#8805;15 · HIGH &#8805;8 · MEDIUM &#8805;3 · LOW &#8805;1.">How queries are scored</span></div>
       </html>
