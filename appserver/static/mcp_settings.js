@@ -406,23 +406,18 @@ require([
 
     var LISTS = {
         mcp_sensitive_indexes: {
-            help: 'Indexes you want to hear about. Wildcards such as hr_* work. A query by an MCP account that reaches one is rated HIGH and triggers the alert "Sensitive Index Accessed".',
             columns: [{ name: 'index', required: true, suggest: 'indexes' }, { name: 'reason', wide: true }]
         },
         mcp_users: {
-            help: 'Splunk accounts your agents use. A custom MCP server is only seen if its account is listed here. For the official Splunk MCP Server, an account missing here triggers "Unlisted MCP Account".',
             columns: [{ name: 'user', required: true, suggest: 'users' }, { name: 'role' }, { name: 'description', wide: true }]
         },
         mcp_tool_denied: {
-            help: 'Tools an account should not use. MCP-Watch does not block them; the Access page shows when one was used anyway.',
             columns: [{ name: 'user', required: true, suggest: 'users' }, { name: 'tool', required: true, suggest: 'tools' }]
         },
         mcp_user_agents: {
-            help: 'Programs to recognise as MCP clients by the user-agent they send. Use * as a wildcard.',
             columns: [{ name: 'useragent_pattern', required: true }, { name: 'client_label', required: true, wide: true }]
         },
         mcp_excluded_users: {
-            help: 'Accounts that are not agents. Scope "all" hides the account from every page and alert; "capability" only leaves it out of the accounts that could use MCP. Never list an agent account with "all".',
             columns: [{ name: 'user', required: true, suggest: 'users' }, { name: 'scope', required: true, options: ['all', 'capability'] }, { name: 'reason', wide: true }]
         }
     };
@@ -491,7 +486,7 @@ require([
         var saved = null;
 
         function fail(msg) {
-            $box.empty().append(el('div', 'mcpw-note', spec.help), el('div', 'mcpw-error', 'Could not load the list: ' + msg));
+            $box.empty().append(el('div', 'mcpw-error', 'Could not load the list: ' + msg));
         }
 
         function load(message) {
@@ -579,7 +574,7 @@ require([
                 }, back);
             }
 
-            $box.empty().append(el('div', 'mcpw-note mcpw-bar', spec.help));
+            $box.empty();
             var $head = el('tr');
             $.each(saved.fields, function (_, f) { $head.append(el('th', null, f)); });
             if (editable) { $head.append(el('th')); }

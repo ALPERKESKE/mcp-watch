@@ -4,45 +4,60 @@
 
   <row>
     <panel>
-      <title>Sensitive indexes (mcp_sensitive_indexes.csv)</title>
+      <title>Sensitive indexes</title>
       <html>
         <div class="mcpw-list" data-list="mcp_sensitive_indexes">Loading the list. This page needs JavaScript.</div>
       </html>
+      <html>
+        <div class="mcpw-panel-note">Indexes you want to hear about. Wildcards such as hr_* work. A query by an MCP account that reaches one is rated HIGH and triggers the alert "Sensitive Index Accessed". File: <code>mcp_sensitive_indexes.csv</code></div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>MCP accounts (mcp_users.csv)</title>
+      <title>MCP accounts</title>
       <html>
         <div class="mcpw-list" data-list="mcp_users">Loading the list. This page needs JavaScript.</div>
       </html>
+      <html>
+        <div class="mcpw-panel-note">Splunk accounts your agents use. A custom MCP server is only seen if its account is listed here. For the official Splunk MCP Server, an account missing here triggers "Unlisted MCP Account". File: <code>mcp_users.csv</code></div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>Denied tools (mcp_tool_denied.csv)</title>
+      <title>Denied tools</title>
       <html>
         <div class="mcpw-list" data-list="mcp_tool_denied">Loading the list. This page needs JavaScript.</div>
       </html>
-    </panel>
-  </row>
-
-  <row>
-    <panel>
-      <title>Known MCP clients (mcp_user_agents.csv)</title>
       <html>
-        <div class="mcpw-list" data-list="mcp_user_agents">Loading the list. This page needs JavaScript.</div>
+        <div class="mcpw-panel-note">Tools an account should not use. MCP-Watch does not block them; the Access page shows when one was used anyway. File: <code>mcp_tool_denied.csv</code></div>
       </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>Ignored accounts (mcp_excluded_users.csv)</title>
+      <title>Known MCP clients</title>
+      <html>
+        <div class="mcpw-list" data-list="mcp_user_agents">Loading the list. This page needs JavaScript.</div>
+      </html>
+      <html>
+        <div class="mcpw-panel-note">Programs to recognise as MCP clients by the user-agent they send. Use * as a wildcard. File: <code>mcp_user_agents.csv</code></div>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Ignored accounts</title>
       <html>
         <div class="mcpw-list" data-list="mcp_excluded_users">Loading the list. This page needs JavaScript.</div>
+      </html>
+      <html>
+        <div class="mcpw-panel-note">Accounts that are not agents. Scope "all" hides the account from every page and alert; "capability" only leaves it out of the accounts that could use MCP. Never list an agent account with "all". File: <code>mcp_excluded_users.csv</code></div>
       </html>
     </panel>
   </row>

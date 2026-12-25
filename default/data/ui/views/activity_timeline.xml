@@ -71,7 +71,7 @@
 
   <row>
     <panel>
-      <title>Most expensive queries (by run time)</title>
+      <title>Slowest queries</title>
       <table>
         <search base="base_queries">
           <query>where isnotnull(total_run_time) | sort - total_run_time | head 10 | table _time, user, mcp_tool, total_run_time, scan_count, result_count, spl_body | rename mcp_tool as tool, total_run_time as "run time (s)", scan_count as "events scanned", result_count as results</query>
@@ -80,33 +80,42 @@
         <option name="wrap">true</option>
         <option name="count">5</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">Sorted by run time.</div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>Tool calls — volume, failures, latency (MCP server log)</title>
+      <title>Tool calls</title>
       <table>
         <search base="base_tel">
           <query>where rpc_method="tools/call" AND (event_type="tool_call_complete" OR is_success="false") | search username="$user_filter$" | stats count as calls sum(eval(if(is_success="false",1,0))) as failed avg(execution_time_seconds) as avg_s perc95(execution_time_seconds) as p95_s by username tool_name | eval avg_s=round(avg_s,3), p95_s=round(p95_s,3) | sort - calls</query>
         </search>
         <option name="drilldown">none</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">Number, failures and duration in seconds, from the MCP server's own log.</div>
+      </html>
     </panel>
     <panel>
-      <title>Rejected logins by source IP</title>
+      <title>Rejected logins</title>
       <table>
         <search base="base_tel">
           <query>where event_type="auth_failure" | stats count as failures values(error_message) as error latest(_time) as last_failure by source_ip | convert ctime(last_failure) | sort - failures</query>
         </search>
         <option name="drilldown">none</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">Invalid or expired tokens, by source IP.</div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>SPL refused by the MCP server and failed tool calls</title>
+      <title>Refused and failed calls</title>
       <table>
         <search base="base_tel">
           <query>where rpc_method="tools/call" AND is_success="false" | search username="$user_filter$" | sort - _time | head 50 | table _time username source_ip tool_name error_message</query>
@@ -115,12 +124,15 @@
         <option name="wrap">true</option>
         <option name="count">5</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">SPL the MCP server refused to run, and tool calls that ended with an error.</div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>AI use outside MCP clients — Splunk AI Assistant and the | ai command, all accounts</title>
+      <title>AI use outside MCP</title>
       <table>
         <search>
           <!-- Prompt and answer texts are deliberately not shown here; they are
@@ -138,6 +150,9 @@
         </search>
         <option name="drilldown">none</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">Splunk AI Assistant and the <code>| ai</code> command, all accounts. Prompt texts are not shown.</div>
+      </html>
     </panel>
   </row>
 

@@ -31,27 +31,36 @@
         <option name="rangeValues">[15,60]</option>
         <option name="useColors">1</option>
       </single>
+      <html>
+        <div class="mcpw-panel-note">Last request from an MCP client.</div>
+      </html>
     </panel>
     <panel>
-      <title>Queries (24h)</title>
+      <title>Queries</title>
       <single>
         <search base="base_24h">
           <query>stats count</query>
         </search>
         <option name="drilldown">none</option>
       </single>
+      <html>
+        <div class="mcpw-panel-note">Run by MCP accounts in the last 24 hours.</div>
+      </html>
     </panel>
     <panel>
-      <title>Active MCP accounts</title>
+      <title>Active accounts</title>
       <single>
         <search base="base_24h">
           <query>stats dc(user) as users</query>
         </search>
         <option name="drilldown">none</option>
       </single>
+      <html>
+        <div class="mcpw-panel-note">Ran at least one query in the last 24 hours.</div>
+      </html>
     </panel>
     <panel>
-      <title>Risky queries % · MEDIUM+ (24h)</title>
+      <title>Risky queries</title>
       <single>
         <search base="base_24h">
           <query>eval _r=if(risk_score>=3,1,0) | stats count as total sum(_r) as risky | eval pct=if(total>0,round(100*risky/total),0) | fields pct</query>
@@ -64,12 +73,15 @@
         <option name="rangeValues">[10,40]</option>
         <option name="useColors">1</option>
       </single>
+      <html>
+        <div class="mcpw-panel-note">Rated MEDIUM or higher, last 24 hours.</div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>Query volume by account</title>
+      <title>Queries by account</title>
       <chart>
         <search base="base_24h">
           <query>timechart span=30m count by user useother=f</query>
@@ -80,7 +92,7 @@
       </chart>
     </panel>
     <panel>
-      <title>Queries by MCP tool</title>
+      <title>Queries by tool</title>
       <chart>
         <search base="base_24h">
           <query>stats count by mcp_tool | sort - count</query>
@@ -93,7 +105,7 @@
 
   <row>
     <panel>
-      <title>MCP accounts seen — "listed" = registered in mcp_users.csv</title>
+      <title>MCP accounts</title>
       <table>
         <search base="base_24h">
           <query>stats count as queries values(mcp_detected_by) as detected_by dc(mcp_tool) as tools max(risk_score) as max_risk by user | lookup mcp_users user OUTPUT user AS _listed | eval listed=if(isnotnull(_listed),"yes","NO — unregistered") | fields user listed detected_by queries tools max_risk | sort - queries</query>
@@ -103,9 +115,12 @@
           <colorPalette type="map">{"yes":#53a051,"NO — unregistered":#f8be34}</colorPalette>
         </format>
       </table>
+      <html>
+        <div class="mcpw-panel-note">listed = registered in the list of MCP accounts (<code>mcp_users.csv</code>).</div>
+      </html>
     </panel>
     <panel>
-      <title>MCP server liveness (heartbeat ≤ 11 min = alive)</title>
+      <title>MCP server status</title>
       <table>
         <search>
           <!-- Activity is attributed PER MCP: the official server by its
@@ -134,6 +149,9 @@
           <colorPalette type="map">{"● UP":#53a051,"● ALIVE":#53a051,"◐ IDLE":#f8be34,"○ STALE":#dc4e41}</colorPalette>
         </format>
       </table>
+      <html>
+        <div class="mcpw-panel-note">UP = queried in the last hour · IDLE = alive, no queries · STALE = no heartbeat for more than 11 minutes.</div>
+      </html>
     </panel>
   </row>
 
@@ -144,7 +162,7 @@
           <b>Setup.</b> Official Splunk MCP Server: nothing to configure. Custom MCP server: add its Splunk account to
           <code>mcp_users.csv</code> (<a href="/app/mcp_watch/mcp_lists">Settings, Lookup settings</a>, administrators only).
           To watch sensitive data, list the indexes in <code>mcp_sensitive_indexes.csv</code>.
-          Liveness: UP = queried in the last hour · IDLE = alive, no queries · STALE = no heartbeat. Details in the app's <code>README.md</code>.
+          Details in the app's <code>README.md</code>.
         </div>
       </html>
     </panel>

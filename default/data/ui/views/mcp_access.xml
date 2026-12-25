@@ -15,7 +15,7 @@
 
   <row>
     <panel>
-      <title>MCP accounts — administrator = can change anything, including this app · click a role to see all its rights</title>
+      <title>MCP accounts</title>
       <table>
         <search>
           <query><![CDATA[| rest splunk_server=local /services/authentication/users
@@ -54,12 +54,15 @@
           <colorPalette type="expression">case(match(value,"administrator$"),"#f8be34")</colorPalette>
         </format>
       </table>
+      <html>
+        <div class="mcpw-panel-note">administrator = can change anything, including this app. Click a role to see all rights of the account.</div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>Tool × User — ✓ used · ✗ denied by mcp_tool_denied.csv · ✗ USED denied but used · ● used without a capability grant · empty = not used</title>
+      <title>Tools by account</title>
       <table>
         <search>
           <!-- Use is counted from three sources: provenance (tools that run
@@ -90,12 +93,15 @@
           <colorPalette type="map">{"✗":#dc4e41,"✗ USED":#a1160a,"✓ used":#53a051,"● used":#f8be34}</colorPalette>
         </format>
       </table>
+      <html>
+        <div class="mcpw-panel-note">✓ used · ✗ denied by your list (<code>mcp_tool_denied.csv</code>) · ✗ USED = denied but used anyway · ● used by an account without the MCP capability · empty = not used</div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>Searchable index scope per MCP account</title>
+      <title>Index access</title>
       <table>
         <search>
           <query><![CDATA[| rest splunk_server=local /services/authentication/users | eval user=title | fields user roles | mvexpand roles
@@ -114,9 +120,12 @@
         </search>
         <option name="drilldown">none</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">Indexes the account's roles allow it to search. * = all, _* = all internal ones.</div>
+      </html>
     </panel>
     <panel>
-      <title>MCP clients seen on REST (user-agent match or a hit on /services/mcp)</title>
+      <title>MCP clients</title>
       <table>
         <search>
           <query>`mcp_rest_clients` | stats count as requests values(user) as users by client_label, useragent | sort - requests</query>
@@ -125,6 +134,9 @@
         </search>
         <option name="drilldown">none</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">Programs recognised by their user agent, or because they called <code>/services/mcp</code>.</div>
+      </html>
     </panel>
   </row>
 </dashboard>

@@ -50,43 +50,43 @@ Four dashboards, a *Settings* menu (alerts, mail, lookups) and *More* (reports a
 | Panel | What it shows |
 |-------|---------------|
 | **Last MCP activity** | Minutes since the last request from an MCP client (green < 15m, amber, red). |
-| **Queries / Active MCP accounts / Risky queries %** | Headline numbers. Risky = MEDIUM band or higher (see *Risk scoring*). |
-| **Query volume by account** | Timechart. |
-| **Queries by MCP tool** | Which MCP tool dispatched the searches (from provenance). |
-| **MCP accounts seen** | Per account: how it was detected, whether it is registered in `mcp_users.csv`, query count, max risk. |
-| **MCP server liveness** | Per-MCP heartbeat status (see *Liveness & heartbeats*). |
+| **Queries / Active accounts / Risky queries** | Headline numbers. Risky = MEDIUM band or higher (see *Risk scoring*). |
+| **Queries by account** | Timechart. |
+| **Queries by tool** | Which MCP tool dispatched the searches (from provenance). |
+| **MCP accounts** | Per account: how it was detected, whether it is registered in `mcp_users.csv`, query count, max risk. |
+| **MCP server status** | Per-MCP heartbeat status (see *Liveness & heartbeats*). |
 
 ### Activity — time-range picker + account filter
 | Panel | What it shows |
 |-------|---------------|
 | **Queries over time** | Query volume per account. |
 | **Latest 50 queries** | Agent SPL with account, tool, real time window, risk band, run time and result count. |
-| **Most expensive queries** | Top queries by run time, with events scanned and results. |
-| **Tool calls — volume, failures, latency** | From the official MCP server's own log: per account and tool. |
-| **Rejected logins by source IP** | Invalid / expired tokens. |
-| **SPL refused by the MCP server and failed tool calls** | What the server rejected and why. |
-| **AI use outside MCP clients** | Splunk AI Assistant prompts and `\| ai` searches per account, for all accounts, and whether a third-party LLM was enabled. Prompt texts are not shown. |
+| **Slowest queries** | Top queries by run time, with events scanned and results. |
+| **Tool calls** | From the official MCP server's own log: per account and tool. |
+| **Rejected logins** | Invalid / expired tokens. |
+| **Refused and failed calls** | What the server rejected and why. |
+| **AI use outside MCP** | Splunk AI Assistant prompts and `\| ai` searches per account, for all accounts, and whether a third-party LLM was enabled. Prompt texts are not shown. |
 
 The tool-call, rejected-login and refused-SPL panels read `_internal` sourcetype `mcp_monitoring_dashboard` and stay empty when the official Splunk MCP Server app is not installed on the search head.
 
 ### Risk — last 7 days
 | Panel | What it shows |
 |-------|---------------|
-| **Risky queries % · MEDIUM+** | The **ⓘ** by the title lists the weights on hover. |
-| **Highest risk band / Worst offender** | Worst single-query band; account with the highest cumulative risk ("none" when clean). |
+| **Risky queries** | Share of queries rated MEDIUM or higher. Hover *How queries are scored* for the weights. |
+| **Highest risk / Riskiest account** | Worst single-query band; account with the highest cumulative risk ("none" when clean). |
 | **What was flagged** | Hit counts per pattern. |
-| **Risk band distribution** | Risky queries per band. |
-| **Sensitive index access** | Per listed index and account: queries, rows returned, tools, last access. |
+| **Risk levels** | Risky queries per band. |
+| **Sensitive indexes** | Per listed index and account: queries, rows returned, tools, last access. |
 | **First-time use** | Index or tool an account had never used before (accounts with at least 7 days of history). |
-| **Top offending queries** | The SPL bodies driving the score, with band, accounts, tools and window. |
+| **Riskiest queries** | The SPL bodies driving the score, with band, accounts, tools and window. |
 
 ### Access — time-range picker
 | Panel | What it shows |
 |-------|---------------|
 | **MCP accounts** | Every account that is an MCP client by any signal — capability, provenance, registration, user-agent — with roles and volumes. **roles** also names the roles each one inherits from. Amber with the word *administrator* means the account can change anything in Splunk, including this app. Click the cell for the full list of the account's rights (capabilities). |
-| **Tool × User** | Tools that were used or are denied: **✓ used** · **✗** denied by your policy · **✗ USED** denied but used (violation) · **● used** used without a capability grant on record · empty = not used. Covers `saia_*` tools and accounts without the MCP capability. |
-| **Searchable index scope per MCP account** | The real data boundary — which indexes each account's roles may search (own + inherited). |
-| **MCP clients seen on REST** | Clients whose user-agent matches `mcp_user_agents.csv` or that hit the MCP endpoint (`/services/mcp`) — where custom / community MCP servers surface. `admin` is not filtered here. |
+| **Tools by account** | Tools that were used or are denied: **✓ used** · **✗** denied by your policy · **✗ USED** denied but used (violation) · **● used** used without a capability grant on record · empty = not used. Covers `saia_*` tools and accounts without the MCP capability. |
+| **Index access** | The real data boundary — which indexes each account's roles may search (own + inherited). |
+| **MCP clients** | Clients whose user-agent matches `mcp_user_agents.csv` or that hit the MCP endpoint (`/services/mcp`) — where custom / community MCP servers surface. `admin` is not filtered here. |
 
 ### Settings
 Three pages in the menu under *Settings*, visible to administrators only (roles `admin` and `sc_admin`). To let another role in, give it read access to the views `mcp_alerts`, `mcp_mail` and `mcp_lists`; it can then look, but not change anything.

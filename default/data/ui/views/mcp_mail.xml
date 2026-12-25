@@ -4,7 +4,7 @@
 
   <row>
     <panel>
-      <title>Who gets the alerts by e-mail</title>
+      <title>Recipients</title>
       <html>
         <div id="mcpw-mail">Loading recipients. This page needs JavaScript.</div>
       </html>

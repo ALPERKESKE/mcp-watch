@@ -37,7 +37,8 @@ monitoring. Tested on Splunk 9.4 and 10.4 with Splunk MCP Server 1.1.3.
   ordinary Splunk alerts and lookup files.
 - **AI use outside MCP**: Splunk AI Assistant conversations (who, how often,
   third-party LLM) and `| ai` searches by any account.
-- Coloured title bar on every dashboard panel (`appserver/static/mcp_watch.css`).
+- Coloured title bar on every dashboard panel, shorter panel titles, and the
+  explanations at the bottom of the panels.
 - Flags `is_llm_command` (+5) and `is_bulk_raw` (+3).
 - *Access* shows from which roles an MCP account inherits, marks
   administrators, and lists all rights of an account on click.

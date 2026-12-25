@@ -205,7 +205,7 @@ Since 1.2 the macro ends in transforming commands. Move `earliest=` / `latest=` 
 **An account shows as "NO — unregistered" / the Unlisted MCP Account alert fires.**
 Expected for any MCP-stamped account that is not in `mcp_users.csv`. Add it to acknowledge.
 
-**`admin` now appears under "MCP clients seen on REST" (Access).**
+**`admin` now appears under "MCP clients" (Access).**
 Intended since 1.2: `admin` is hidden only from the capability-based listing. To restore the old behaviour set its `scope` to `all` in `mcp_excluded_users.csv`.
 
 **The tool-call / rejected-login panels on Activity are empty.**

@@ -13,9 +13,12 @@
 
   <row>
     <panel>
-      <title>Recently triggered (7d)</title>
+      <title>Recently triggered</title>
       <html>
         <div id="mcpw-fired"></div>
+      </html>
+      <html>
+        <div class="mcpw-panel-note">The last 20 triggers of the past 7 days. Splunk keeps their results for 24 hours.</div>
       </html>
     </panel>
   </row>

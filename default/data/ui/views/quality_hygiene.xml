@@ -10,12 +10,7 @@
 
   <row>
     <panel>
-      <title>Risky queries % · MEDIUM+ (7d)</title>
-      <html>
-        <div style="text-align:left;margin:-8px 0 -14px 4px;position:relative;z-index:30;">
-          <span title="Risky queries % = share of MCP queries that reach the MEDIUM band or higher (risk_score &#8805; 3). 0% = clean.&#10;&#10;Per-query weights:&#10;export / script / delete command   +15  (single fire = CRITICAL)&#10;sensitive index (your list)   +8&#10;index=*   +5&#10;| ai (results sent to a language model)   +5&#10;dbinspect index=*   +4&#10;time window &#8805; 30d (real dispatched range)   +3&#10;event search over all time   +3&#10;10,000+ raw rows without aggregation   +3&#10;| savedsearch, macro or SPL2 (not inspectable)   +1&#10;len(_raw)   +1&#10;bonus: off-hours &amp; risky   +2&#10;bonus: &gt;100k rows &amp; risky   +5&#10;&#10;Bands: CRITICAL &#8805;15 · HIGH &#8805;8 · MEDIUM &#8805;3 · LOW &#8805;1." style="cursor:help;color:#5ca3f7;font-size:17px;font-weight:bold;">&#9432;</span>
-        </div>
-      </html>
+      <title>Risky queries</title>
       <single>
         <search base="base_7d">
           <query>eval _r=if(risk_score>=3,1,0) | stats count as total sum(_r) as risky | eval pct=if(total>0,round(100*risky/total),0) | fields pct</query>
@@ -28,24 +23,33 @@
         <option name="rangeValues">[10,40]</option>
         <option name="useColors">1</option>
       </single>
+      <html>
+        <div class="mcpw-panel-note">Rated MEDIUM or higher. <span class="mcpw-tip" title="Risky queries % = share of MCP queries that reach the MEDIUM band or higher (risk_score &#8805; 3). 0% = clean.&#10;&#10;Per-query weights:&#10;export / script / delete command   +15  (single fire = CRITICAL)&#10;sensitive index (your list)   +8&#10;index=*   +5&#10;| ai (results sent to a language model)   +5&#10;dbinspect index=*   +4&#10;time window &#8805; 30d (real dispatched range)   +3&#10;event search over all time   +3&#10;10,000+ raw rows without aggregation   +3&#10;| savedsearch, macro or SPL2 (not inspectable)   +1&#10;len(_raw)   +1&#10;bonus: off-hours &amp; risky   +2&#10;bonus: &gt;100k rows &amp; risky   +5&#10;&#10;Bands: CRITICAL &#8805;15 · HIGH &#8805;8 · MEDIUM &#8805;3 · LOW &#8805;1.">How queries are scored</span></div>
+      </html>
     </panel>
     <panel>
-      <title>Highest risk band (7d)</title>
+      <title>Highest risk</title>
       <single>
         <search base="base_7d">
           <query>eval rank = case(risk_band="CRITICAL",4, risk_band="HIGH",3, risk_band="MEDIUM",2, risk_band="LOW",1, true(),0) | stats max(rank) as r | eval band = case(r=4,"CRITICAL", r=3,"HIGH", r=2,"MEDIUM", r=1,"LOW", true(),"NONE") | fields band</query>
         </search>
         <option name="drilldown">none</option>
       </single>
+      <html>
+        <div class="mcpw-panel-note">Worst rating of a single query.</div>
+      </html>
     </panel>
     <panel>
-      <title>Worst offender (account)</title>
+      <title>Riskiest account</title>
       <single>
         <search base="base_7d">
           <query>stats sum(risk_score) as score by user | where score > 0 | sort - score | head 1 | fields user | appendpipe [ stats count | where count=0 | eval user="none" | fields user ]</query>
         </search>
         <option name="drilldown">none</option>
       </single>
+      <html>
+        <div class="mcpw-panel-note">Highest total score.</div>
+      </html>
     </panel>
   </row>
 
@@ -76,7 +80,7 @@
       </chart>
     </panel>
     <panel>
-      <title>Risk band distribution</title>
+      <title>Risk levels</title>
       <chart>
         <search base="base_7d">
           <query>where risk_score > 0
@@ -92,7 +96,7 @@
 
   <row>
     <panel>
-      <title>Sensitive index access — indexes from mcp_sensitive_indexes.csv</title>
+      <title>Sensitive indexes</title>
       <table>
         <search base="base_7d">
           <query>where is_sensitive_index=1
@@ -104,9 +108,12 @@
         </search>
         <option name="drilldown">none</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">Access to the indexes on your list (<code>mcp_sensitive_indexes.csv</code>).</div>
+      </html>
     </panel>
     <panel>
-      <title>First-time use — index or tool an account had never used before (7d)</title>
+      <title>First-time use</title>
       <table>
         <search>
           <!-- Written hourly by "MCP-Watch - Baseline - Indexes and Tools per Account".
@@ -122,12 +129,15 @@
         </search>
         <option name="drilldown">none</option>
       </table>
+      <html>
+        <div class="mcpw-panel-note">An index or tool the account had never used before. Accounts appear here after 7 days of history.</div>
+      </html>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>Top offending queries</title>
+      <title>Riskiest queries</title>
       <table>
         <search base="base_7d">
           <query>where risk_score > 0
