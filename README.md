@@ -7,13 +7,15 @@ When an AI agent (Claude, Cursor, …) talks to Splunk over the Model Context Pr
 - **Version:** 1.3.0 · **License:** Apache 2.0
 - **What's new in 1.3:**
   - **Sensitive indexes.** List the indexes that matter in `mcp_sensitive_indexes.csv`; every agent query that names one, or reaches one through a wildcard or `index!=...`, is scored HIGH, alerted on and shown on *Risk*.
+  - **Permission-change alert** — tells you when the roles, rights or searchable indexes of an agent account change; *Access* shows inherited roles and marks administrators.
+  - **Settings menu** for administrators — switch and test the alerts, manage the e-mail recipients and edit the lists in the browser.
   - **New-behaviour alerts** — first use of an index or tool, query-volume spikes, and bulk reads of raw data.
   - **AI use outside MCP** — who uses the Splunk AI Assistant and the `| ai` command (*Activity*).
   - **Your lists survive upgrades.** Up to 1.2, installing a new version replaced `mcp_users.csv` and the other lists with the shipped ones.
   - **Detection no longer reads a shortened query.** Splunk's own `search` field stops at the first single quote; 1.3 parses the raw event. Many ways to slip past the checks are closed.
   - See `CHANGELOG.md` for the full list.
 - **Dependencies:** none — no CIM, no Add-on Builder, no companion apps. Reads built-in `_audit` / `_internal` in place.
-- **Compatibility:** Splunk Enterprise & Cloud 9.x / 10.x. Standalone, distributed and search-head-cluster deployments (install on search heads).
+- **Compatibility:** Splunk Enterprise & Cloud 9.x / 10.x; 1.3.0 was tested on Splunk Enterprise 9.4 and 10.4 (standalone). Standalone, distributed and search-head-cluster deployments (install on search heads).
 - **No restart required** — ships only search-time knowledge objects (no index-time config, inputs, or binaries).
 - **AppInspect:** passes `--mode precert` and `--included-tags cloud` with **0 failures** (one informational notice that the app uses a KV-store collection — no action required).
 
@@ -94,7 +96,7 @@ Three pages in the menu under *Settings*, visible to administrators only (roles 
 | Page | What you do there |
 |------|-------------------|
 | **Alert settings** | Switch each alert on or off; see severity, findings in the last 24 h and the last trigger. **Test** runs the alert's search now and tells you how many matches it finds; it triggers and sends nothing. **Edit** opens the normal Splunk alert page. Below: the last 20 triggers with the accounts involved and a link to the results (Splunk keeps those for 24 h). |
-| **Mail settings** | The list of recipients and how many alerts each one gets; add or remove an address for all alerts at once. Needs a mail server in Splunk's e-mail settings; the page warns if none is set, or if a recipient's domain is not on Splunk's allowed list. Messages name the alert and the account, not the query text. |
+| **Mail settings** | The list of recipients and how many alerts each one gets; add or remove an address for all alerts at once. Needs a mail server in Splunk's e-mail settings; the page warns if none is set, or if a recipient's domain is not on Splunk's allowed list. Messages name the alert and the account (for *Permissions Changed* also what was added and removed), never the query text. |
 | **Lookup settings** | Edit the five lists described in *Configuration files* in the browser: add, change and remove rows, then **Save**. If someone else changed the list meanwhile, nothing is overwritten. |
 
 The alerts are ordinary Splunk alerts and the lists ordinary lookup files, so changes made elsewhere in Splunk show up here too, and an app upgrade keeps them.
@@ -103,7 +105,7 @@ The alerts are ordinary Splunk alerts and the lists ordinary lookup files, so ch
 
 ## Liveness &amp; heartbeats
 
-The **MCP server liveness** panel on *Overview* reads the `mcp_heartbeat` KV collection and layers real query activity on top, **per MCP**:
+The **MCP server status** panel on *Overview* reads the `mcp_heartbeat` KV collection and layers real query activity on top, **per MCP**:
 
 - **`● UP`** — heartbeat ≤ 11 min old **and** this MCP ran at least one query in the last hour.
 - **`◐ IDLE`** — fresh heartbeat, but this MCP ran no queries in the last hour.
@@ -178,7 +180,7 @@ The headline KPI is **Risky queries %** — the share of queries at the **MEDIUM
 | `Alert - MCP Account Permissions Changed` | the roles, rights or searchable indexes of an MCP account changed, also through an edited or inherited role | 4 | hourly |
 | `Alert - Unlisted MCP Account` | an account not in `mcp_users.csv` runs MCP-stamped searches | 3 | hourly |
 
-**Scheduled housekeeping:** `MCP-Watch - Heartbeat - Official MCP Server` (every 5 min; writes nothing if that app isn't installed) and `MCP-Watch - Baseline - Indexes and Tools per Account` (hourly; learns what each account uses, needed by the *First-Time* alert) and `MCP-Watch - Baseline - Permissions per Account` (hourly; needed by the *Permissions Changed* alert). None of them is an alert; leave them on.
+**Scheduled housekeeping:** `MCP-Watch - Heartbeat - Official MCP Server` (every 5 min; writes nothing if that app isn't installed), `MCP-Watch - Baseline - Indexes and Tools per Account` (hourly; learns what each account uses, needed by the *First-Time* alert) and `MCP-Watch - Baseline - Permissions per Account` (hourly; needed by the *Permissions Changed* alert). None of them is an alert; leave them on.
 
 **About *Permissions Changed*:** the first check of an account only records it. A change that is undone within the same hour can be missed, and the alert does not say who made it. A Splunk upgrade or a new app that adds capabilities to a role is reported too, once per account.
 
@@ -228,7 +230,7 @@ Lists you edit are shipped as `*.csv.default`; Splunk turns them into `*.csv` on
 - **Distributed deployments.** Install on search heads. Indexer-side `remote_*` audit copies are ignored and all `| rest` calls are pinned to the local search head. The server-telemetry panels read the official server's log from `_internal`; in a search head cluster, forward the search heads' `_internal` to the indexers (standard practice) so every member sees it.
 - **Permissions.** The **Settings** pages are visible to administrators only. The lists and alerts behind them stay readable for other users of the app, because the dashboards need them. Trigger history needs read access to `_audit`. The **Access** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). Everything else only needs read access to `_audit` and `_internal`.
 - **Nothing is exported globally** — macros, lookups and searches are private to the app.
-- **Privacy:** reads audit data in place, including the SPL people and agents ran. The Splunk AI Assistant stores full conversations in `_audit`; MCP-Watch shows only who used it and how often, never the text. No data leaves your Splunk environment. No telemetry of its own.
+- **Privacy:** reads audit data in place, including the SPL people and agents ran. The Splunk AI Assistant stores full conversations in `_audit`; MCP-Watch shows only who used it and how often, never the text. No data leaves your Splunk environment unless you turn on alert e-mails or another alert action. No telemetry of its own.
 
 ---
 
