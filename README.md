@@ -92,7 +92,7 @@ The tool-call, rejected-login and refused-SPL panels read `_internal` sourcetype
 | Panel | What it shows |
 |-------|---------------|
 | **Alerts** | Every MCP-Watch alert with an on/off switch, severity, findings in the last 24 h and last trigger. **Test** runs the alert's search now and tells you how many matches it finds; it triggers and sends nothing. **Edit** opens the normal Splunk alert page. |
-| **Send alerts by e-mail** | One address list for all alerts. Needs a mail server in Splunk's e-mail settings; the panel says so if none is set. Messages name the alert and the account, not the query text. Other actions you attached to an alert are kept. |
+| **Who gets the alerts by e-mail** | The list of recipients and how many alerts each one gets; add or remove an address for all alerts at once. Needs a mail server in Splunk's e-mail settings. The panel warns if none is set, or if a recipient's domain is not on Splunk's allowed list. Messages name the alert and the account, not the query text. Other actions you attached to an alert are kept. |
 | **Recently triggered (7d)** | The last 20 triggers with the accounts involved and a link to the results (Splunk keeps those for 24 h). |
 
 These are ordinary Splunk alerts, so changes made here also show in *Settings → Searches, reports, and alerts*, and an app upgrade keeps them.

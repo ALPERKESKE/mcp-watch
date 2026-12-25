@@ -13,7 +13,7 @@
 
   <row>
     <panel>
-      <title>Send alerts by e-mail</title>
+      <title>Who gets the alerts by e-mail</title>
       <html>
         <div id="mcpw-mail"></div>
       </html>

@@ -102,8 +102,17 @@ require([
         return $.grep($.map(String(alert.content.actions || '').split(','), $.trim), Boolean);
     }
 
-    function mailsTo(alert) {
-        return $.inArray('email', actionList(alert)) >= 0 ? $.trim(alert.content['action.email.to'] || '') : '';
+    function addresses(value) {
+        return $.grep($.map(String(value || '').split(/[,;]/), $.trim), Boolean);
+    }
+
+    function hasAddress(list, address) {
+        return $.grep(list, function (x) { return x.toLowerCase() === address.toLowerCase(); }).length > 0;
+    }
+
+    // Who an alert really mails: addresses count only while its e-mail action is on.
+    function mailsTo(alert, field) {
+        return $.inArray('email', actionList(alert)) >= 0 ? addresses(alert.content['action.email.' + (field || 'to')]) : [];
     }
 
     function canWrite() {
@@ -224,62 +233,116 @@ require([
 
     // ---- e-mail ------------------------------------------------------------
 
-    function saveMail(address) {
+    // Adds or removes addresses on every alert, one alert at a time, so that
+    // other recipients and other actions (webhook, ticket, ...) stay as they are.
+    function changeRecipients(add, remove, done) {
         $mail.find('button, input').prop('disabled', true);
         var failed = null;
+        var ccStopped = false;
         var jobs = $.map(alerts, function (a) {
-            // Keep whatever other actions (webhook, ticket, ...) the alert has.
+            var before = mailsTo(a);
+            var to = $.grep(before, function (x) { return !hasAddress(remove, x); });
+            $.each(add, function (_, x) { if (!hasAddress(to, x)) { to.push(x); } });
+            if (to.join(',') === before.join(',')) { return null; }
             var actions = $.grep(actionList(a), function (x) { return x !== 'email'; });
-            if (address) { actions.push('email'); }
+            if (to.length) {
+                actions.push('email');
+            } else if (mailsTo(a, 'cc').length || mailsTo(a, 'bcc').length) {
+                // Splunk does not accept an e-mail action without a main recipient.
+                ccStopped = true;
+            }
             var d = $.Deferred();
-            request(alertPath(a), 'POST', { actions: actions.join(','), 'action.email.to': address })
+            request(alertPath(a), 'POST', { actions: actions.join(','), 'action.email.to': to.join(',') })
                 .then(d.resolve, function (msg) { failed = shortName(a.name) + ': ' + msg; d.resolve(); });
             return d.promise();
         });
         $.when.apply($, jobs).then(loadAlerts).then(function () {
-            renderMail(failed ? { text: 'Not everything was saved. ' + failed, error: true }
-                : { text: address ? 'Saved. Alerts that are on now go to ' + address + '.' : 'E-mail is off.' });
+            renderMail(failed ? { text: 'Not everything was saved. ' + failed, error: true } : { text: done + (ccStopped ? ' CC recipients of those alerts get none either, because Splunk needs a main recipient.' : '') });
         }, function (msg) { renderMail({ text: msg, error: true }); });
     }
 
-    function renderMail(message) {
-        var seen = {};
-        $.each(alerts, function (_, a) { seen[mailsTo(a)] = true; });
-        var addresses = $.grep(Object.keys(seen), Boolean);
-        var mixed = Object.keys(seen).length > 1;
-        var writable = canWrite();
-        var $input = el('input', 'mcpw-mail-input').attr({ type: 'text', placeholder: 'name@example.com, second@example.com', 'aria-label': 'E-mail addresses' })
-            .val(mixed ? '' : addresses[0] || '').prop('disabled', !writable);
+    // [{ address, kind: to|cc|bcc, count: number of alerts that mail it }]
+    function recipients() {
+        var byKey = {};
+        $.each(alerts, function (_, a) {
+            $.each(['to', 'cc', 'bcc'], function (_, kind) {
+                $.each(mailsTo(a, kind), function (_, address) {
+                    var key = kind + ' ' + address.toLowerCase();
+                    (byKey[key] || (byKey[key] = { address: address, kind: kind, count: 0 })).count += 1;
+                });
+            });
+        });
+        return $.map(Object.keys(byKey).sort(), function (k) { return byKey[k]; });
+    }
 
-        $mail.empty().append($input);
-        if (writable) {
-            $mail.append(button('Save', function () {
-                var list = $.grep($.map($input.val().split(/[,;\s]+/), $.trim), Boolean);
-                var bad = $.grep(list, function (x) { return !/^[^\s@<>"$]+@[^\s@<>"$]+$/.test(x); });
-                if (bad.length) { showMail({ text: 'Not an e-mail address: ' + bad[0], error: true }); return; }
-                if (!list.length) { showMail({ text: 'Enter an address first.', error: true }); return; }
-                saveMail(list.join(','));
-            }));
-            if (addresses.length) { $mail.append(' ', button('Turn e-mail off', function () { saveMail(''); })); }
+    function renderMail(message) {
+        var list = recipients();
+        var writable = canWrite();
+        var allowed = [];
+        $mail.empty();
+
+        // Splunk refuses recipients whose domain is not on its allowed list.
+        function notAllowed(address) {
+            return allowed.length > 0 && $.inArray(address.split('@').pop().toLowerCase(), allowed) < 0;
         }
+        function domainHint(list) {
+            return list.join(', ') + ': Splunk may only send to ' + allowed.join(', ') + '. Add the domain in the e-mail settings below first.';
+        }
+
+        if (!list.length) {
+            $mail.append(el('div', 'mcpw-bar', 'Nobody gets e-mails yet.'));
+        } else {
+            var $body = el('tbody');
+            $.each(list, function (_, r) {
+                var $address = el('td').append(el('span', 'mcpw-name', r.address), r.kind === 'to' ? '' : ' (' + r.kind + ')');
+                var $action = el('td', 'mcpw-nowrap');
+                if (writable && r.kind === 'to') {
+                    $action.append(button('Remove', function () {
+                        changeRecipients([], [r.address], r.address + ' gets no more alerts.');
+                    }).attr('aria-label', 'Remove ' + r.address));
+                } else if (r.kind !== 'to') {
+                    $action.append(el('span', 'mcpw-note', 'Change with Edit on the alert'));
+                }
+                $body.append(el('tr').attr('data-recipient', r.address).append($address,
+                    el('td', null, r.count === alerts.length ? 'All alerts' : r.count + ' of ' + alerts.length + ' alerts'), $action));
+            });
+            $mail.append(el('table', 'mcpw-table mcpw-recipients').append(el('thead').append(el('tr').append(
+                el('th', null, 'Recipient'), el('th', null, 'Gets'), el('th', null, ''))), $body));
+        }
+
         var $msg = el('div', 'mcpw-mail-msg');
-        $mail.append($msg);
         function showMail(m) { $msg.empty().append(el('div', 'mcpw-note ' + (m.error ? 'mcpw-error' : 'mcpw-warn'), m.text)); }
-        if (message) { showMail(message); }
-        if (mixed) {
-            $mail.append(el('div', 'mcpw-note mcpw-warn', 'The alerts do not all send to the same address' +
-                (addresses.length ? ' (' + addresses.join(' / ') + ')' : '') + '. Saving here sets one address for all of them.'));
+        if (writable) {
+            var $input = el('input', 'mcpw-mail-input').attr({ type: 'text', placeholder: 'name@example.com', 'aria-label': 'New recipient' });
+            var add = function () {
+                var fresh = $.grep($.map($input.val().split(/[,;\s]+/), $.trim), Boolean);
+                var bad = $.grep(fresh, function (x) { return !/^[^\s@<>"$]+@[^\s@<>"$]+$/.test(x); });
+                if (bad.length) { showMail({ text: 'Not an e-mail address: ' + bad[0], error: true }); return; }
+                if (!fresh.length) { showMail({ text: 'Enter an address first.', error: true }); return; }
+                var refused = $.grep(fresh, notAllowed);
+                if (refused.length) { showMail({ text: domainHint(refused), error: true }); return; }
+                changeRecipients(fresh, [], 'Saved. ' + fresh.join(', ') + (fresh.length === 1 ? ' gets' : ' get') + ' every alert that is on.');
+            };
+            $input.on('keydown', function (e) { if (e.which === 13) { e.preventDefault(); add(); } });
+            $mail.append(el('div', 'mcpw-add').append($input, button('Add recipient', add)));
         }
+        $mail.append($msg);
+        if (message) { showMail(message); }
+
         var $server = el('div', 'mcpw-note');
         $mail.append(el('div', 'mcpw-note', 'One message per finding, for the alerts that are on. The message names the alert and the account, not the query text.'), $server);
-        request('/servicesNS/nobody/search/configs/conf-alert_actions/email', 'GET', { f: 'mailserver' }).then(function (data) {
-            var server = data.entry && data.entry[0] && data.entry[0].content.mailserver;
+        // Only these fields: the same stanza also holds the mail password.
+        request('/servicesNS/nobody/search/configs/conf-alert_actions/email', 'GET', { f: ['mailserver', 'from', 'allowedDomainList'] }).then(function (data) {
+            var c = (data.entry && data.entry[0] && data.entry[0].content) || {};
             var settings = link('E-mail settings', '/manager/search/admin/alert_actions/email?action=edit');
-            if (!server || /^(localhost|127\.0\.0\.1)(:25)?$/.test(server)) {
+            if (!c.mailserver || /^(localhost|127\.0\.0\.1)(:25)?$/.test(c.mailserver)) {
                 $server.addClass('mcpw-warn').text('Splunk has no mail server set (it uses localhost), so messages will probably not arrive. ').append(settings);
             } else {
-                $server.text('Mail server: ' + server + '. ').append(settings);
+                $server.text('Sent from ' + (c.from || 'splunk') + ' through ' + c.mailserver + '. ').append(settings);
             }
+            allowed = $.map(addresses(c.allowedDomainList), function (x) { return x.toLowerCase(); });
+            var blocked = $.grep($.map(list, function (r) { return r.address; }), notAllowed);
+            if (blocked.length) { $server.before(el('div', 'mcpw-note mcpw-error', domainHint(blocked))); }
         });
     }
 
