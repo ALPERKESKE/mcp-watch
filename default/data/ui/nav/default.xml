@@ -3,7 +3,11 @@
   <view name="activity_timeline" />
   <view name="quality_hygiene" />
   <view name="mcp_access" />
-  <view name="mcp_alerts" />
+  <collection label="Settings">
+    <view name="mcp_alerts" />
+    <view name="mcp_mail" />
+    <view name="mcp_lists" />
+  </collection>
   <collection label="More">
     <saved source="unmanaged" match="MCP-Watch -" />
     <view name="search" />

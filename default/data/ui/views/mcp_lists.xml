@@ -1,0 +1,49 @@
+<dashboard version="1.1" script="mcp_settings.js" stylesheet="mcp_watch.css,mcp_settings.css">
+  <label>Lookup settings</label>
+  <description>The lists MCP-Watch works with, kept by you. Changes count as soon as they are saved, and app upgrades keep them.</description>
+
+  <row>
+    <panel>
+      <title>Sensitive indexes (mcp_sensitive_indexes.csv)</title>
+      <html>
+        <div class="mcpw-list" data-list="mcp_sensitive_indexes">Loading the list. This page needs JavaScript.</div>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>MCP accounts (mcp_users.csv)</title>
+      <html>
+        <div class="mcpw-list" data-list="mcp_users">Loading the list. This page needs JavaScript.</div>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Denied tools (mcp_tool_denied.csv)</title>
+      <html>
+        <div class="mcpw-list" data-list="mcp_tool_denied">Loading the list. This page needs JavaScript.</div>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Known MCP clients (mcp_user_agents.csv)</title>
+      <html>
+        <div class="mcpw-list" data-list="mcp_user_agents">Loading the list. This page needs JavaScript.</div>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Ignored accounts (mcp_excluded_users.csv)</title>
+      <html>
+        <div class="mcpw-list" data-list="mcp_excluded_users">Loading the list. This page needs JavaScript.</div>
+      </html>
+    </panel>
+  </row>
+</dashboard>

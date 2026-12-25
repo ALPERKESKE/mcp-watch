@@ -21,3 +21,9 @@
 .mcpw-recipients { width: auto; min-width: 520px; margin-bottom: 12px; }
 .mcpw-recipients td { vertical-align: middle; }
 .mcpw-add { margin-bottom: 6px; }
+.mcpw-list td { vertical-align: middle; padding: 4px 10px; }
+.mcpw-cell { width: 100%; min-width: 150px; box-sizing: border-box; margin: 0 !important; }
+select.mcpw-cell { width: 130px; min-width: 0; }
+.mcpw-wide { min-width: 320px; }
+.mcpw-list-buttons { margin: 10px 0 6px; }
+.mcpw-empty { padding: 6px 10px; }

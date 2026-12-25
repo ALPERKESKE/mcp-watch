@@ -1,0 +1,13 @@
+/* Coloured title bar on every panel, shared by all MCP-Watch dashboards.
+   Blue on purpose: green, amber and red mean a status inside the panels. */
+.dashboard-panel .panel-head {
+  background-color: #1d5c7a;
+  padding: 0;
+}
+.dashboard-panel .panel-head h3,
+.dashboard-panel h2.panel-title {
+  background-color: #1d5c7a;
+  color: #fff;
+  margin: 0;
+  padding: 8px 12px;
+}

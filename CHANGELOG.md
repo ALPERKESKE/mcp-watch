@@ -31,10 +31,13 @@ monitoring. Tested on Splunk 9.4 and 10.4 with Splunk MCP Server 1.1.3.
   either direction and `index!=...`.
 - **Alerts** *First-Time Index or Tool*, *Query Volume Spike* and *Bulk Raw
   Data Read*; KV collection `mcp_baseline`; "First-time use" panel.
-- **Alerts tab**: switch each alert on or off, test it, manage the list
-  of e-mail recipients, and see what triggered. Uses the ordinary Splunk alerts.
+- **Settings menu** with three pages. *Alert settings*: switch each alert on or
+  off, test it, see what triggered. *Mail settings*: the list of e-mail
+  recipients. *Lookup settings*: edit the five lists in the browser. Uses the
+  ordinary Splunk alerts and lookup files.
 - **AI use outside MCP**: Splunk AI Assistant conversations (who, how often,
   third-party LLM) and `| ai` searches by any account.
+- Coloured title bar on every dashboard panel (`appserver/static/mcp_watch.css`).
 - Flags `is_llm_command` (+5) and `is_bulk_raw` (+3).
 - *Access* shows which MCP accounts have admin rights.
 - Tool catalog covers MCP server 2.2 (14 → 65 tools).

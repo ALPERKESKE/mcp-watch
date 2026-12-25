@@ -23,7 +23,7 @@ When an AI agent (Claude, Cursor, …) talks to Splunk over the Model Context Pr
 
 1. **Install the app** — Splunk Web → *Apps → Install app from file*, or extract to `$SPLUNK_HOME/etc/apps/mcp_watch`. No restart needed. On a search head cluster, deploy through the Deployer.
 2. **Official Splunk MCP Server: nothing else to do.** Open **Apps → MCP-Watch**; agents show up as soon as they run a query.
-3. **Register the accounts you expect** *(recommended; required for a custom MCP server)* — edit `lookups/mcp_users.csv`:
+3. **Register the accounts you expect** *(recommended; required for a custom MCP server)* — under *Settings → Lookup settings*, or in `lookups/mcp_users.csv`:
    ```csv
    user,role,description
    claude_mcp,mcp_agent,Primary Claude MCP service account
@@ -31,7 +31,7 @@ When an AI agent (Claude, Cursor, …) talks to Splunk over the Model Context Pr
    ```
    - For a **custom / community MCP server** (no provenance stamp) this list is the only way its searches are recognised: every search by a listed user counts as agent traffic.
    - For the **official server** it is an acknowledgement list: an account that produces MCP-stamped searches but is not listed raises the *Unlisted MCP Account* alert and shows as "NO — unregistered" on Overview.
-4. **List your sensitive indexes** *(recommended)* — add rows to `mcp_sensitive_indexes.csv` (`index,reason`; wildcards such as `fin*` are allowed). The list ships empty, and the sensitive-index checks stay silent until you fill it.
+4. **List your sensitive indexes** *(recommended)* — under *Settings → Lookup settings*, or in `mcp_sensitive_indexes.csv` (`index,reason`; wildcards such as `fin*` are allowed). The list ships empty, and the sensitive-index checks stay silent until you fill it.
 5. **(Splunk Cloud only)** if your audit/internal indexes are remapped, override the `audit_index` / `internal_index` macros in `local/macros.conf`.
 
 Viewers need read access to `_audit` and `_internal`.
@@ -44,7 +44,7 @@ Viewers need read access to `_audit` and `_internal`.
 
 ## Dashboards
 
-Five pages, plus *More* (reports and search).
+Four dashboards, a *Settings* menu (alerts, mail, lookups) and *More* (reports and search).
 
 ### Overview — last 24h
 | Panel | What it shows |
@@ -88,14 +88,16 @@ The tool-call, rejected-login and refused-SPL panels read `_internal` sourcetype
 | **Searchable index scope per MCP account** | The real data boundary — which indexes each account's roles may search (own + inherited). |
 | **MCP clients seen on REST** | Clients whose user-agent matches `mcp_user_agents.csv` or that hit the MCP endpoint (`/services/mcp`) — where custom / community MCP servers surface. `admin` is not filtered here. |
 
-### Alerts
-| Panel | What it shows |
-|-------|---------------|
-| **Alerts** | Every MCP-Watch alert with an on/off switch, severity, findings in the last 24 h and last trigger. **Test** runs the alert's search now and tells you how many matches it finds; it triggers and sends nothing. **Edit** opens the normal Splunk alert page. |
-| **Who gets the alerts by e-mail** | The list of recipients and how many alerts each one gets; add or remove an address for all alerts at once. Needs a mail server in Splunk's e-mail settings. The panel warns if none is set, or if a recipient's domain is not on Splunk's allowed list. Messages name the alert and the account, not the query text. Other actions you attached to an alert are kept. |
-| **Recently triggered (7d)** | The last 20 triggers with the accounts involved and a link to the results (Splunk keeps those for 24 h). |
+### Settings
+Three pages in the menu under *Settings*. Everyone can look; only administrators can change anything.
 
-These are ordinary Splunk alerts, so changes made here also show in *Settings → Searches, reports, and alerts*, and an app upgrade keeps them.
+| Page | What you do there |
+|------|-------------------|
+| **Alert settings** | Switch each alert on or off; see severity, findings in the last 24 h and the last trigger. **Test** runs the alert's search now and tells you how many matches it finds; it triggers and sends nothing. **Edit** opens the normal Splunk alert page. Below: the last 20 triggers with the accounts involved and a link to the results (Splunk keeps those for 24 h). |
+| **Mail settings** | The list of recipients and how many alerts each one gets; add or remove an address for all alerts at once. Needs a mail server in Splunk's e-mail settings; the page warns if none is set, or if a recipient's domain is not on Splunk's allowed list. Messages name the alert and the account, not the query text. |
+| **Lookup settings** | Edit the five lists described in *Configuration files* in the browser: add, change and remove rows, then **Save**. If someone else changed the list meanwhile, nothing is overwritten. |
+
+The alerts are ordinary Splunk alerts and the lists ordinary lookup files, so changes made elsewhere in Splunk show up here too, and an app upgrade keeps them.
 
 ---
 
@@ -161,7 +163,7 @@ The headline KPI is **Risky queries %** — the share of queries at the **MEDIUM
 - `MCP-Watch - REST Endpoint Distribution` — top REST endpoints (24h).
 - `MCP-Watch - Top SPLs` — most frequent agent queries (24h).
 
-**Alerts** (scheduled; tracked in *Triggered Alerts*, no action wired by default). Switch them on or off and set e-mail addresses in the **Alerts** tab; for a webhook or another action use *Edit* there. Each offending query is its own alert and suppression is **per user**, so one noisy account never hides another:
+**Alerts** (scheduled; tracked in *Triggered Alerts*, no action wired by default). Switch them on or off and set e-mail addresses under *Settings*; for a webhook or another action use *Edit* there. Each offending query is its own alert and suppression is **per user**, so one noisy account never hides another:
 
 | Alert | Fires when | Severity | Schedule |
 |---|---|---|---|
@@ -198,6 +200,8 @@ An account that has, or inherits, the `admin` role can edit this app's macros an
 
 ## Configuration files (`lookups/`)
 
+The easiest way to edit these is *Settings → Lookup settings*.
+
 Lists you edit are shipped as `*.csv.default`; Splunk turns them into `*.csv` on first use and never overwrites an existing `*.csv`. Thresholds are macros: `mcp_bulk_query_rows`, `mcp_bulk_hourly_rows`.
 
 | File | Purpose |
@@ -218,7 +222,7 @@ Lists you edit are shipped as `*.csv.default`; Splunk turns them into `*.csv` on
 
 - **What is and is not seen.** With the official Splunk MCP Server everything is automatic (provenance + server telemetry). A custom MCP server is seen through `mcp_users.csv` (its searches), `mcp_user_agents.csv` / the MCP endpoint (its REST calls) and its heartbeat. A custom MCP that searches through a shared account nobody registered, with a generic user-agent, is **not** detected.
 - **Distributed deployments.** Install on search heads. Indexer-side `remote_*` audit copies are ignored and all `| rest` calls are pinned to the local search head. The server-telemetry panels read the official server's log from `_internal`; in a search head cluster, forward the search heads' `_internal` to the indexers (standard practice) so every member sees it.
-- **Permissions.** The **Alerts** tab changes alerts with your own Splunk rights: administrators can switch them, everyone else can only look. Trigger history needs read access to `_audit`. The **Access** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). Everything else only needs read access to `_audit` and `_internal`.
+- **Permissions.** The **Settings** pages work with your own Splunk rights: administrators can change alerts, recipients and lists, everyone else can only look. Trigger history needs read access to `_audit`. The **Access** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). Everything else only needs read access to `_audit` and `_internal`.
 - **Nothing is exported globally** — macros, lookups and searches are private to the app.
 - **Privacy:** reads audit data in place, including the SPL people and agents ran. The Splunk AI Assistant stores full conversations in `_audit`; MCP-Watch shows only who used it and how often, never the text. No data leaves your Splunk environment. No telemetry of its own.
 

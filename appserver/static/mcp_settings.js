@@ -1,10 +1,11 @@
 /*
- * MCP-Watch - Alerts tab.
+ * MCP-Watch - the pages under Settings: alerts, mail, lookups.
  *
- * A front end for the app's ordinary Splunk alerts (savedsearches.conf). It
- * keeps no state of its own: it reads and writes saved/searches over Splunk's
- * REST API with the rights of the logged-in user, so Splunk decides who may
- * change an alert. All values are inserted as text, never as HTML.
+ * A front end for the app's ordinary Splunk alerts (savedsearches.conf) and
+ * its CSV lookups. It keeps no state of its own: it reads and writes them over
+ * Splunk's REST API with the rights of the logged-in user, so Splunk decides
+ * who may change what. All values are inserted as text, never as HTML.
+ * Each part runs only on the page that has its container.
  */
 require([
     'jquery',
@@ -25,6 +26,7 @@ require([
     var $alerts = $('#mcpw-alerts');
     var $mail = $('#mcpw-mail');
     var $fired = $('#mcpw-fired');
+    var $lists = $('.mcpw-list');
     var testResults = {};
     var alerts = [];
     var stats = {};
@@ -47,8 +49,26 @@ require([
         return d.promise();
     }
 
+    // Splunk lets an ordinary user run only three searches at a time, so they
+    // are started two at a time here.
+    var running = 0;
+    var waiting = [];
+
+    function search(params) {
+        var d = $.Deferred();
+        waiting.push(function () {
+            request('search/jobs', 'POST', params).then(d.resolve, d.reject).always(function () { running -= 1; nextSearch(); });
+        });
+        nextSearch();
+        return d.promise();
+    }
+
+    function nextSearch() {
+        while (running < 2 && waiting.length) { running += 1; waiting.shift()(); }
+    }
+
     function runSearch(query, earliest, latest) {
-        return request('search/jobs', 'POST', {
+        return search({
             search: /^\s*\|/.test(query) ? query : 'search ' + query,
             exec_mode: 'oneshot', output_mode: 'json', count: 1000,
             earliest_time: earliest, latest_time: latest || 'now'
@@ -77,6 +97,11 @@ require([
 
     function link(label, path) {
         return el('a', null, label).attr({ href: splunkUtil.make_url(path), target: '_blank', rel: 'noopener' });
+    }
+
+    // Another page of this app: stays in the same browser tab.
+    function pageLink(label, view) {
+        return el('a', null, label).attr('href', splunkUtil.make_url('/app/' + APP + '/' + view));
     }
 
     function isTrue(v) { return v === true || v === 1 || v === '1' || v === 'true'; }
@@ -199,6 +224,9 @@ require([
         var $bar = el('div', 'mcpw-bar', (alerts.length - off.length) + ' of ' + alerts.length + ' alerts are on.');
         if (off.length && writable) { $bar.append(button('Turn all on', function () { applyEnabled(off, true); })); }
         if (!writable) { $bar.append(el('div', 'mcpw-note', 'Only administrators can change alerts.')); }
+        var people = $.grep(recipients(), function (r) { return r.kind === 'to'; });
+        $bar.append(el('div', 'mcpw-note', people.length ? 'E-mails go to ' + $.map(people, function (r) { return r.address; }).join(', ') + '. ' : 'Nobody gets e-mails yet. ')
+            .append(pageLink('Mail settings', 'mcp_mail')));
         $alerts.append($bar);
 
         var $head = el('tr').append(el('th', null, 'Status'), el('th', null, 'Alert'), el('th', null, 'Severity'),
@@ -213,8 +241,8 @@ require([
                 .on('click', function () { applyEnabled([a], !a.enabled); });
             var $info = el('td').append(el('div', 'mcpw-name', name), el('div', 'mcpw-note', summary(a.content.description)).attr('title', a.content.description || ''));
             if (name === 'Sensitive Index Accessed' && sensitiveCount === 0) {
-                $info.append(el('div', 'mcpw-note mcpw-warn', 'Stays silent until you list indexes in mcp_sensitive_indexes.csv. ')
-                    .append(link('Open lookups', '/manager/' + APP + '/data/lookup-table-files')));
+                $info.append(el('div', 'mcpw-note mcpw-warn', 'Stays silent until you list your sensitive indexes. ')
+                    .append(pageLink('Lookup settings', 'mcp_lists')));
             }
             var t = testResults[a.name];
             if (t) { $info.append(el('div', 'mcpw-note mcpw-test ' + (t.error ? 'mcpw-error' : 'mcpw-warn'), t.text)); }
@@ -374,11 +402,240 @@ require([
             el('th', 'mcpw-num', 'Findings'), el('th', null, 'Account / source'), el('th', null, ''))), $body));
     }
 
+    // ---- lookups -----------------------------------------------------------
+
+    var LISTS = {
+        mcp_sensitive_indexes: {
+            help: 'Indexes you want to hear about. Wildcards such as hr_* work. A query by an MCP account that reaches one is rated HIGH and triggers the alert "Sensitive Index Accessed".',
+            columns: [{ name: 'index', required: true, suggest: 'indexes' }, { name: 'reason', wide: true }]
+        },
+        mcp_users: {
+            help: 'Splunk accounts your agents use. A custom MCP server is only seen if its account is listed here. For the official Splunk MCP Server, an account missing here triggers "Unlisted MCP Account".',
+            columns: [{ name: 'user', required: true, suggest: 'users' }, { name: 'role' }, { name: 'description', wide: true }]
+        },
+        mcp_tool_denied: {
+            help: 'Tools an account should not use. MCP-Watch does not block them; the Access page shows when one was used anyway.',
+            columns: [{ name: 'user', required: true, suggest: 'users' }, { name: 'tool', required: true, suggest: 'tools' }]
+        },
+        mcp_user_agents: {
+            help: 'Programs to recognise as MCP clients by the user-agent they send. Use * as a wildcard.',
+            columns: [{ name: 'useragent_pattern', required: true }, { name: 'client_label', required: true, wide: true }]
+        },
+        mcp_excluded_users: {
+            help: 'Accounts that are not agents. Scope "all" hides the account from every page and alert; "capability" only leaves it out of the accounts that could use MCP. Never list an agent account with "all".',
+            columns: [{ name: 'user', required: true, suggest: 'users' }, { name: 'scope', required: true, options: ['all', 'capability'] }, { name: 'reason', wide: true }]
+        }
+    };
+    var MAX_ROWS = 500;
+    var ROW_SEP = '\u241E';
+    var CELL_SEP = '\u241F';
+    var dirty = {};
+
+    // Resolves to { fields: [...], rows: [...] }; the blank row that keeps an
+    // empty file's header is left out.
+    function readList(name) {
+        return search({
+            search: '| inputlookup ' + name, exec_mode: 'oneshot', output_mode: 'json', count: MAX_ROWS + 1, earliest_time: '-1m', latest_time: 'now'
+        }).then(function (data) {
+            var fatal = $.grep(data.messages || [], function (m) { return m.type === 'FATAL' || m.type === 'ERROR'; });
+            if (fatal.length) { return $.Deferred().reject(fatal[0].text); }
+            var fields = $.map(LISTS[name].columns, function (c) { return c.name; });
+            $.each(data.fields || [], function (_, f) {
+                // Columns somebody added are shown and kept as well.
+                if (f.name.charAt(0) !== '_' && $.inArray(f.name, fields) < 0) { fields.push(f.name); }
+            });
+            var rows = $.map(data.results || [], function (r) {
+                var row = {};
+                $.each(fields, function (_, f) { row[f] = r[f] === undefined || r[f] === null ? '' : String(r[f]); });
+                return isBlank(row) ? null : row;
+            });
+            return { fields: fields, rows: rows };
+        });
+    }
+
+    function isBlank(row) {
+        return $.grep(Object.keys(row), function (f) { return $.trim(row[f]) !== ''; }).length === 0;
+    }
+
+    function writeList(name, fields, rows) {
+        var cells = $.map(rows.length ? rows : [{}], function (row) {
+            // "=" in front keeps empty cells from getting lost in split().
+            return $.map(fields, function (f) { return '=' + (row[f] || ''); }).join(CELL_SEP);
+        }).join(ROW_SEP);
+        var literal = '"' + cells.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+        var columns = $.map(fields, function (f, i) { return f + '=substr(mvindex(mcpw_cells,' + i + '),2)'; });
+        return runSearch('| makeresults | eval mcpw_row=split(' + literal + ',"' + ROW_SEP + '") | mvexpand mcpw_row' +
+            ' | eval mcpw_cells=split(mcpw_row,"' + CELL_SEP + '") | eval ' + columns.join(', ') +
+            ' | table ' + fields.join(' ') + ' | outputlookup ' + name, '-1m');
+    }
+
+    function loadSuggestions() {
+        var sources = {
+            indexes: ['| eventcount summarize=false index=* index=_* | dedup index | sort index | table index', 'index'],
+            tools: ['| inputlookup mcp_tool_catalog | sort tool | table tool', 'tool'],
+            users: ['| rest splunk_server=local /services/authentication/users | sort title | table title', 'title']
+        };
+        $.each(sources, function (key, source) {
+            runSearch(source[0], '-1m').then(function (rows) {
+                var $data = el('datalist').attr('id', 'mcpw-suggest-' + key);
+                $.each(rows, function (_, r) { $data.append(el('option').attr('value', r[source[1]])); });
+                $('body').append($data);
+            });
+        });
+    }
+
+    function startList($box) {
+        var name = $box.attr('data-list');
+        var spec = LISTS[name];
+        var writable = false;
+        var saved = null;
+
+        function fail(msg) {
+            $box.empty().append(el('div', 'mcpw-note', spec.help), el('div', 'mcpw-error', 'Could not load the list: ' + msg));
+        }
+
+        function load(message) {
+            return readList(name).then(function (list) { saved = list; render(list.rows, message); }, fail);
+        }
+
+        function render(rows, message) {
+            dirty[name] = false;
+            var tooLong = rows.length > MAX_ROWS;
+            var editable = writable && !tooLong && $.grep(saved.fields, function (f) { return !/^[A-Za-z]\w*$/.test(f); }).length === 0;
+            var $body = el('tbody');
+            var $msg = el('div', 'mcpw-list-msg');
+            var $save, $undo;
+
+            function show(m) { $msg.empty().append(el('div', 'mcpw-note ' + (m.error ? 'mcpw-error' : 'mcpw-warn'), m.text)); }
+            function changed() { dirty[name] = true; $save.prop('disabled', false); $undo.prop('disabled', false); $msg.empty(); }
+
+            function addRow(row) {
+                var $tr = el('tr');
+                $.each(saved.fields, function (_, f) {
+                    var column = $.grep(spec.columns, function (c) { return c.name === f; })[0] || { name: f };
+                    var value = row[f] || '';
+                    if (!editable) { $tr.append(el('td', null, value)); return; }
+                    var $in;
+                    if (column.options) {
+                        $in = el('select');
+                        $.each($.inArray(value, column.options) < 0 ? [value].concat(column.options) : column.options, function (_, o) {
+                            $in.append(el('option', null, o).attr('value', o));
+                        });
+                        $in.val(value);
+                    } else {
+                        $in = el('input').attr('type', 'text').val(value);
+                        if (column.suggest) { $in.attr('list', 'mcpw-suggest-' + column.suggest); }
+                    }
+                    $in.addClass(column.wide ? 'mcpw-cell mcpw-wide' : 'mcpw-cell').attr({ 'data-field': f, 'aria-label': f }).on('input change', changed);
+                    $tr.append(el('td').append($in));
+                });
+                if (editable) {
+                    $tr.append(el('td', 'mcpw-nowrap').append(button('Remove', function () { $tr.remove(); changed(); })));
+                }
+                $body.append($tr);
+                return $tr;
+            }
+
+            function collect() {
+                return $.map($body.children('tr').get(), function (tr) {
+                    var row = {};
+                    $(tr).find('.mcpw-cell').each(function () { row[$(this).attr('data-field')] = $.trim($(this).val() || ''); });
+                    return isBlank(row) ? null : row;
+                });
+            }
+
+            function problem(list) {
+                for (var i = 0; i < list.length; i += 1) {
+                    for (var j = 0; j < saved.fields.length; j += 1) {
+                        var f = saved.fields[j];
+                        var column = $.grep(spec.columns, function (c) { return c.name === f; })[0] || {};
+                        if (column.required && !list[i][f]) { return 'Row ' + (i + 1) + ': "' + f + '" is empty.'; }
+                        if (/[`\u241E\u241F\u0000-\u001F]/.test(list[i][f])) { return 'Row ' + (i + 1) + ': "' + f + '" contains a character that cannot be saved (backtick, tab or line break).'; }
+                    }
+                }
+                return list.length > MAX_ROWS ? 'More than ' + MAX_ROWS + ' rows. Use a CSV file for a list this long.' : null;
+            }
+
+            function save() {
+                var list = collect();
+                var wrong = problem(list);
+                if (wrong) { show({ text: wrong, error: true }); return; }
+                $box.find('button, input, select').prop('disabled', true);
+                show({ text: 'Saving...' });
+                var back = function (msg) { $box.find('button, input, select').prop('disabled', false); show({ text: msg, error: true }); };
+                readList(name).then(function (now) {
+                    if (JSON.stringify(now) !== JSON.stringify(saved)) {
+                        back('Not saved: someone else changed this list in the meantime. "Discard changes" loads the current list.');
+                        return;
+                    }
+                    writeList(name, saved.fields, list).then(function () { return readList(name); }).then(function (after) {
+                        if (JSON.stringify(after.rows) !== JSON.stringify(list)) {
+                            back('Splunk did not store the list as entered. Please check it under Lookup table files.');
+                            return;
+                        }
+                        saved = after;
+                        render(after.rows, { text: 'Saved. ' + plural(list.length, 'entry').replace('entrys', 'entries') + '.' });
+                    }).then(null, back);
+                }, back);
+            }
+
+            $box.empty().append(el('div', 'mcpw-note mcpw-bar', spec.help));
+            var $head = el('tr');
+            $.each(saved.fields, function (_, f) { $head.append(el('th', null, f)); });
+            if (editable) { $head.append(el('th')); }
+            $.each(tooLong ? rows.slice(0, 20) : rows, function (_, r) { addRow(r); });
+            if (rows.length || editable) { $box.append(el('table', 'mcpw-table').append(el('thead').append($head), $body)); }
+            if (!rows.length) { $box.append(el('div', 'mcpw-note mcpw-empty', 'The list is empty.')); }
+
+            if (editable) {
+                $save = button('Save', save).addClass('btn-primary').prop('disabled', true);
+                $undo = button('Discard changes', function () { load(); }).prop('disabled', true);
+                $box.append(el('div', 'mcpw-list-buttons').append(button('Add row', function () {
+                    $box.find('.mcpw-empty').remove();
+                    addRow({}).find('.mcpw-cell').first().focus();
+                    changed();
+                }), ' ', $save, ' ', $undo));
+            } else if (tooLong) {
+                $box.append(el('div', 'mcpw-note', 'More than ' + MAX_ROWS + ' rows, only the first 20 are shown. ').append(link('Lookup table files', '/manager/' + APP + '/data/lookup-table-files')));
+            } else if (!writable) {
+                $box.append(el('div', 'mcpw-note', 'Only administrators can change this list.'));
+            } else {
+                $box.append(el('div', 'mcpw-note', 'This list has column names that cannot be edited here. ').append(link('Lookup table files', '/manager/' + APP + '/data/lookup-table-files')));
+            }
+            $box.append($msg);
+            if (message) { show(message); }
+        }
+
+        // Reading first makes Splunk create the .csv from its shipped default.
+        readList(name).then(function (list) {
+            saved = list;
+            return request('data/lookup-table-files/' + name + '.csv', 'GET', {}).then(function (data) {
+                writable = !!(data.entry && data.entry[0] && data.entry[0].acl && data.entry[0].acl.can_write);
+            }, function () { return $.Deferred().resolve(); });
+        }).then(function () { render(saved.rows); }, fail);
+    }
+
     // ---- start -------------------------------------------------------------
 
-    loadAlerts().then(function () {
+    if ($lists.length) {
+        $lists.each(function () { startList($(this)); });
+        loadSuggestions();
+        $(window).on('beforeunload', function () {
+            if ($.grep(Object.keys(dirty), function (k) { return dirty[k]; }).length) { return 'There are unsaved changes.'; }
+        });
+    }
+
+    if ($mail.length || $alerts.length) {
+        loadAlerts().then(function () {
+            if ($mail.length) { renderMail(); }
+            if ($alerts.length) { startAlerts(); }
+        }, function (msg) {
+            $mail.add($alerts).empty().append(el('div', 'mcpw-error', 'Could not load the alerts: ' + msg));
+        });
+    }
+
+    function startAlerts() {
         renderAlerts();
-        renderMail();
         loadSensitive().then(function () { renderAlerts(); });
         loadFired().then(function (rows) {
             var dayAgo = Date.now() / 1000 - 86400;
@@ -394,7 +651,5 @@ require([
             renderAlerts();
             $fired.empty().append(el('div', 'mcpw-note', 'Trigger history is not available: ' + msg));
         });
-    }, function (msg) {
-        $alerts.empty().append(el('div', 'mcpw-error', 'Could not load the alerts: ' + msg));
-    });
+    }
 });

@@ -1,4 +1,4 @@
-<dashboard version="1.1">
+<dashboard version="1.1" stylesheet="mcp_watch.css">
   <label>Activity</label>
   <description>Individual MCP queries — which tool ran them, over what time window, what they cost — plus what the MCP server itself logged: tool latency, rejected logins and refused SPL. The last panel covers AI use outside MCP.</description>
 

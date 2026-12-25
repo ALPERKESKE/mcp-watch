@@ -161,9 +161,11 @@ All names are prefixed `MCP-Watch - `. The 5-minute alerts use contiguous, non-o
 | `activity_timeline` | Activity | time picker + account filter; audit queries and server telemetry |
 | `quality_hygiene` | Risk | last 7 d |
 | `mcp_access` | Access | time picker; accounts, tool matrix, index scope, REST clients |
-| `mcp_alerts` | Alerts | alert switches, test run, e-mail address, trigger history |
+| `mcp_alerts` | Alert settings | alert switches, test run, trigger history |
+| `mcp_mail` | Mail settings | e-mail recipients |
+| `mcp_lists` | Lookup settings | editor for the five CSV lists |
 
-`mcp_alerts` is the only view with JavaScript (`appserver/static/mcp_alerts.js`). It stores nothing itself: it reads and writes `saved/searches` over Splunk Web's REST proxy with the user's own rights, and reads trigger history from `_audit` (`action=alert_fired`). *Test* runs the search over 24 h, or over the alert's own window for alerts that count or compare within it.
+The last three share `appserver/static/mcp_settings.js`, the app's only JavaScript. It stores nothing itself and works with the user's own rights over Splunk Web's REST proxy: alerts through `saved/searches`, trigger history from `_audit` (`action=alert_fired`), lists through `inputlookup` / `outputlookup`. *Test* runs the search over 24 h, or over the alert's own window for alerts that count or compare within it. An emptied list is written with one blank row, because Splunk would otherwise drop the header; every consumer ignores blank rows. `mcp_watch.css` holds the panel title bar used by all views. After changing a static file, raise `build` in `app.conf`, or browsers keep the old one.
 
 Panel-by-panel descriptions are in `README.md`. Each dashboard uses one base search per data source ending in an explicit `| fields ...` list, and panels post-process it. If you add a panel that needs another field, add it to that list.
 
