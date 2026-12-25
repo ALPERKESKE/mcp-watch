@@ -130,7 +130,7 @@ All lists you edit are shipped as `<name>.csv.default`. Splunk renames such a fi
 - **`mcp_sensitive_indexes.csv`** — `index,reason`. Wildcards allowed. Ships empty.
 - **`mcp_tool_denied.csv`** — `user,tool`. Your governance deny policy. Not enforced by the MCP server.
 - **`regex_fixtures.csv`** — `test_id,anti_pattern,expected,search,notes,apiStartTime,apiEndTime,search_et,search_lt,result_count,sensitive_list,info,raw` (`raw` = a whole audit event, to test the parsing). 128 cases for the self-test. Add a row whenever you change detection.
-- **`mcp_baseline`** (KV) — `user, kind, value, first_seen, last_seen`; `kind` is `index`, `tool` or `account`. Delete an account's rows to make it learn again.
+- **`mcp_baseline`** (KV) — `user, kind, value, first_seen, last_seen, added`; `kind` is `index`, `tool` or `account`; `added` is when the row was written. Delete an account's rows to make it learn again.
 - **`mcp_heartbeat`** (KV) — `mcp_id, last_seen, host, kind, user`. One row per MCP server.
 
 ### 3.3 Saved searches
@@ -143,7 +143,8 @@ All lists you edit are shipped as `<name>.csv.default`. Splunk renames such a fi
 | `Alert - MCP Authentication Failures` | `3-58/5` | `-16m@m … -1m@m` | severity 4; ≥ 5 failures per `source_ip`; suppress by `source_ip` 60 min |
 | `Alert - Sensitive Index Accessed` | `*/5` | `-6m@m … -1m@m` | severity 4; suppress by `user,sensitive_indexes` 60 min |
 | `Alert - Bulk Raw Data Read` | `22 * * * *` | `-61m@m … -1m@m` | severity 4; suppress by `user` 4 h |
-| `Alert - First-Time Index or Tool` | `12 * * * *` | `-61m@m … -1m@m` | severity 3; also writes `mcp_baseline`, so keep it scheduled |
+| `Alert - First-Time Index or Tool` | `12 * * * *` | rows added to `mcp_baseline` in the last 125 min | severity 3; suppress by `user,kind,value` 24 h |
+| `Baseline - Indexes and Tools per Account` | `10 * * * *` | `-61m@m … -1m@m` | not an alert; writes `mcp_baseline`, so keep it scheduled |
 | `Alert - Query Volume Spike` | `17 * * * *` | `-7d@h … @h` | severity 3; suppress by `user` 4 h |
 | `Alert - Unlisted MCP Account` | `7 * * * *` | `-61m@m … -1m@m` | severity 3; suppress by `user` 24 h |
 | `Heartbeat - Official MCP Server` | `*/5` | – | upserts `splunk-mcp-server` into `mcp_heartbeat` while the app is enabled |
@@ -160,6 +161,9 @@ All names are prefixed `MCP-Watch - `. The 5-minute alerts use contiguous, non-o
 | `activity_timeline` | Activity | time picker + account filter; audit queries and server telemetry |
 | `quality_hygiene` | Risk | last 7 d |
 | `mcp_access` | Access | time picker; accounts, tool matrix, index scope, REST clients |
+| `mcp_alerts` | Alerts | alert switches, test run, e-mail address, trigger history |
+
+`mcp_alerts` is the only view with JavaScript (`appserver/static/mcp_alerts.js`). It stores nothing itself: it reads and writes `saved/searches` over Splunk Web's REST proxy with the user's own rights, and reads trigger history from `_audit` (`action=alert_fired`). *Test* runs the search over 24 h, or over the alert's own window for alerts that count or compare within it.
 
 Panel-by-panel descriptions are in `README.md`. Each dashboard uses one base search per data source ending in an explicit `| fields ...` list, and panels post-process it. If you add a panel that needs another field, add it to that list.
 

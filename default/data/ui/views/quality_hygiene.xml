@@ -109,7 +109,7 @@
       <title>First-time use — index or tool an account had never used before (7d)</title>
       <table>
         <search>
-          <!-- Written hourly by "MCP-Watch - Alert - First-Time Index or Tool".
+          <!-- Written hourly by "MCP-Watch - Baseline - Indexes and Tools per Account".
                Accounts are listed once they have 7 days of history. -->
           <query>| inputlookup mcp_baseline
             | eventstats min(first_seen) as account_since by user

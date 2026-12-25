@@ -1,0 +1,20 @@
+.mcpw-table { width: 100%; border-collapse: collapse; }
+.mcpw-table th { text-align: left; padding: 6px 10px; border-bottom: 1px solid rgba(128,128,128,.4); white-space: nowrap; }
+.mcpw-table td { padding: 8px 10px; border-bottom: 1px solid rgba(128,128,128,.2); vertical-align: top; }
+.mcpw-table .mcpw-num { text-align: right; }
+.mcpw-name { font-weight: 600; }
+.mcpw-note { opacity: .75; font-size: 12px; }
+.mcpw-warn { border-left: 3px solid #f8be34; padding-left: 6px; margin-top: 4px; }
+.mcpw-error { border-left: 3px solid #dc4e41; padding-left: 6px; margin-top: 4px; }
+.mcpw-nowrap { white-space: nowrap; }
+.mcpw-bar { margin: 0 0 10px; }
+.mcpw-bar .btn { margin-left: 8px; }
+.mcpw-mail-input { width: 340px; max-width: 100%; margin: 0 8px 0 0 !important; }
+
+.mcpw-switch { width: 62px; height: 24px; border: 0; border-radius: 12px; padding: 0 8px; position: relative;
+  background: #6b7785; color: #fff; font-size: 11px; font-weight: 600; text-align: right; cursor: pointer; }
+.mcpw-switch:before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+.mcpw-switch[aria-checked="true"] { background: #2b7a3d; text-align: left; }
+.mcpw-switch[aria-checked="true"]:before { left: auto; right: 3px; }
+.mcpw-switch:focus { outline: 2px solid #3c8ce7; outline-offset: 2px; }
+.mcpw-switch[disabled] { opacity: .55; cursor: not-allowed; }

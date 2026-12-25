@@ -31,6 +31,8 @@ monitoring. Tested on Splunk 9.4 and 10.4 with Splunk MCP Server 1.1.3.
   either direction and `index!=...`.
 - **Alerts** *First-Time Index or Tool*, *Query Volume Spike* and *Bulk Raw
   Data Read*; KV collection `mcp_baseline`; "First-time use" panel.
+- **Alerts tab**: switch each alert on or off, test it, set e-mail addresses, and
+  see what triggered. Uses the ordinary Splunk alerts.
 - **AI use outside MCP**: Splunk AI Assistant conversations (who, how often,
   third-party LLM) and `| ai` searches by any account.
 - Flags `is_llm_command` (+5) and `is_bulk_raw` (+3).

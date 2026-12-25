@@ -1,0 +1,31 @@
+<dashboard version="1.1" script="mcp_alerts.js" stylesheet="mcp_alerts.css">
+  <label>Alerts</label>
+  <description>Turn each MCP-Watch alert on or off, try it, and see what it caught. These are normal Splunk alerts: changes made here also show in Settings, and the other way round.</description>
+
+  <row>
+    <panel>
+      <title>Alerts</title>
+      <html>
+        <div id="mcpw-alerts">Loading alerts. This page needs JavaScript.</div>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Send alerts by e-mail</title>
+      <html>
+        <div id="mcpw-mail"></div>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Recently triggered (7d)</title>
+      <html>
+        <div id="mcpw-fired"></div>
+      </html>
+    </panel>
+  </row>
+</dashboard>

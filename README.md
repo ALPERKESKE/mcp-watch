@@ -44,7 +44,7 @@ Viewers need read access to `_audit` and `_internal`.
 
 ## Dashboards
 
-Four pages, plus *More* (reports and search).
+Five pages, plus *More* (reports and search).
 
 ### Overview — last 24h
 | Panel | What it shows |
@@ -87,6 +87,15 @@ The tool-call, rejected-login and refused-SPL panels read `_internal` sourcetype
 | **Tool × User** | Tools that were used or are denied: **✓ used** · **✗** denied by your policy · **✗ USED** denied but used (violation) · **● used** used without a capability grant on record · empty = not used. Covers `saia_*` tools and accounts without the MCP capability. |
 | **Searchable index scope per MCP account** | The real data boundary — which indexes each account's roles may search (own + inherited). |
 | **MCP clients seen on REST** | Clients whose user-agent matches `mcp_user_agents.csv` or that hit the MCP endpoint (`/services/mcp`) — where custom / community MCP servers surface. `admin` is not filtered here. |
+
+### Alerts
+| Panel | What it shows |
+|-------|---------------|
+| **Alerts** | Every MCP-Watch alert with an on/off switch, severity, findings in the last 24 h and last trigger. **Test** runs the alert's search now and tells you how many matches it finds; it triggers and sends nothing. **Edit** opens the normal Splunk alert page. |
+| **Send alerts by e-mail** | One address list for all alerts. Needs a mail server in Splunk's e-mail settings; the panel says so if none is set. Messages name the alert and the account, not the query text. Other actions you attached to an alert are kept. |
+| **Recently triggered (7d)** | The last 20 triggers with the accounts involved and a link to the results (Splunk keeps those for 24 h). |
+
+These are ordinary Splunk alerts, so changes made here also show in *Settings → Searches, reports, and alerts*, and an app upgrade keeps them.
 
 ---
 
@@ -152,7 +161,7 @@ The headline KPI is **Risky queries %** — the share of queries at the **MEDIUM
 - `MCP-Watch - REST Endpoint Distribution` — top REST endpoints (24h).
 - `MCP-Watch - Top SPLs` — most frequent agent queries (24h).
 
-**Alerts** (scheduled; tracked in *Triggered Alerts*, no action wired by default — attach e-mail / webhook as needed). Each offending query is its own alert and suppression is **per user**, so one noisy account never hides another:
+**Alerts** (scheduled; tracked in *Triggered Alerts*, no action wired by default). Switch them on or off and set e-mail addresses in the **Alerts** tab; for a webhook or another action use *Edit* there. Each offending query is its own alert and suppression is **per user**, so one noisy account never hides another:
 
 | Alert | Fires when | Severity | Schedule |
 |---|---|---|---|
@@ -166,7 +175,7 @@ The headline KPI is **Risky queries %** — the share of queries at the **MEDIUM
 | `Alert - MCP Authentication Failures` | one source IP gets ≥ 5 rejected MCP logins in 15 min | 4 | every 5 min |
 | `Alert - Unlisted MCP Account` | an account not in `mcp_users.csv` runs MCP-stamped searches | 3 | hourly |
 
-**Scheduled housekeeping:** `MCP-Watch - Heartbeat - Official MCP Server` (every 5 min; writes nothing if that app isn't installed).
+**Scheduled housekeeping:** `MCP-Watch - Heartbeat - Official MCP Server` (every 5 min; writes nothing if that app isn't installed) and `MCP-Watch - Baseline - Indexes and Tools per Account` (hourly; learns what each account uses, needed by the *First-Time* alert). Neither is an alert; leave both on.
 
 **Self-test:** `MCP-Watch - Self-Test - Anti-Pattern Regex` (manual) — validates detection against `lookups/regex_fixtures.csv` (128 cases); all-PASS means the patterns behave as documented.
 
@@ -209,7 +218,7 @@ Lists you edit are shipped as `*.csv.default`; Splunk turns them into `*.csv` on
 
 - **What is and is not seen.** With the official Splunk MCP Server everything is automatic (provenance + server telemetry). A custom MCP server is seen through `mcp_users.csv` (its searches), `mcp_user_agents.csv` / the MCP endpoint (its REST calls) and its heartbeat. A custom MCP that searches through a shared account nobody registered, with a generic user-agent, is **not** detected.
 - **Distributed deployments.** Install on search heads. Indexer-side `remote_*` audit copies are ignored and all `| rest` calls are pinned to the local search head. The server-telemetry panels read the official server's log from `_internal`; in a search head cluster, forward the search heads' `_internal` to the indexers (standard practice) so every member sees it.
-- **Permissions.** The **Access** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). Everything else only needs read access to `_audit` and `_internal`.
+- **Permissions.** The **Alerts** tab changes alerts with your own Splunk rights: administrators can switch them, everyone else can only look. Trigger history needs read access to `_audit`. The **Access** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). Everything else only needs read access to `_audit` and `_internal`.
 - **Nothing is exported globally** — macros, lookups and searches are private to the app.
 - **Privacy:** reads audit data in place, including the SPL people and agents ran. The Splunk AI Assistant stores full conversations in `_audit`; MCP-Watch shows only who used it and how often, never the text. No data leaves your Splunk environment. No telemetry of its own.
 
