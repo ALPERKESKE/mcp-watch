@@ -6,14 +6,17 @@
 # (audit_index, internal_index) must not leak into other apps' namespaces.
 #
 
+# Only administrators may change the app: whoever can edit the macros or lists
+# can switch the detection off, and that must not be the account being watched.
+# (An agent account that INHERITS admin can still do so - see "Harden the agent
+# account" in README.md.)
 []
-access = read : [ * ], write : [ admin, power, sc_admin ]
-
-# mcp_users.csv is admin-writable only: it defines which accounts are watched.
-[lookups/mcp_users.csv]
 access = read : [ * ], write : [ admin, sc_admin ]
 
 # Liveness heartbeat KV collection. External MCPs / sidecars upsert here; the
 # sending account needs one of these roles (or add its role in local.meta).
 [collections/mcp_heartbeat]
+access = read : [ * ], write : [ admin, power, sc_admin ]
+
+[transforms/mcp_heartbeat]
 access = read : [ * ], write : [ admin, power, sc_admin ]

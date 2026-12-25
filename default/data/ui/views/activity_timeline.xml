@@ -1,6 +1,6 @@
 <dashboard version="1.1">
   <label>Activity</label>
-  <description>Individual MCP queries — which tool ran them, over what time window, what they cost — plus what the MCP server itself logged: tool latency, rejected logins and refused SPL.</description>
+  <description>Individual MCP queries — which tool ran them, over what time window, what they cost — plus what the MCP server itself logged: tool latency, rejected logins and refused SPL. The last panel covers AI use outside MCP.</description>
 
   <fieldset submitButton="false" autoRun="true">
     <input type="time" token="tr">
@@ -114,6 +114,29 @@
         <option name="drilldown">none</option>
         <option name="wrap">true</option>
         <option name="count">5</option>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>AI use outside MCP clients — Splunk AI Assistant and the | ai command, all accounts</title>
+      <table>
+        <search>
+          <!-- Prompt and answer texts are deliberately not shown here; they are
+               in _audit, sourcetype splunk_ai_assistant_chat_log. -->
+          <query><![CDATA[`mcp_ai_assistant_chats`
+            | where role="user"
+            | eval channel="Splunk AI Assistant", external_llm=if(third_party_llm_enabled="true","yes","no")
+            | fields _time user channel external_llm
+            | append [ search `mcp_llm_command_searches` | eval channel="| ai command", external_llm="see AI connection settings" | fields _time user channel external_llm ]
+            | stats count as uses values(external_llm) as third_party_llm latest(_time) as last_use by user channel
+            | convert timeformat="%Y-%m-%d %H:%M:%S" ctime(last_use)
+            | sort - uses]]></query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
       </table>
     </panel>
   </row>

@@ -1,6 +1,6 @@
 # MCP-Watch for Splunk — App Documentation
 
-> **App ID:** `mcp_watch` · **Version:** 1.2.0 · **License:** Apache 2.0
+> **App ID:** `mcp_watch` · **Version:** 1.3.0 · **License:** Apache 2.0
 > **Compatibility:** Splunk Enterprise 9.x / 10.x and Splunk Cloud · **Dependencies:** none
 
 `README.md` is the user guide (install, dashboards, alerts, risk table). This file is the technical reference: data sources, detection logic, knowledge objects, and how to extend or troubleshoot them.
@@ -21,50 +21,55 @@ It adds **no ingest pipeline, no agent instrumentation, no new index**.
 
 | Log | Index | Sourcetype | Used for |
 |---|---|---|---|
-| `audit.log` | `_audit` | `audittrail` | Every search an agent ran: SPL, user, provenance stamp, dispatched time range (`info=granted`), and cost — result count, events scanned, run time (`info=completed`). **Primary source.** |
+| `audit.log` | `_audit` | `audittrail` | Every search an agent ran: SPL, user, provenance stamp, dispatched time range (`info=granted`), and cost, effective range and full SPL (the event written when the search ends: `completed`, `canceled`, `failed`, `bad_request`). **Primary source.** |
 | `splunkd_access.log` | `_internal` | `splunkd_access` | REST calls: user-agent, endpoint, status. REST-side client detection. |
+| AI Assistant chats | `_audit` | `splunk_ai_assistant_chat_log` | One JSON event per chat message: `user`, `role`, `content`, `chat_id`, `third_party_llm_enabled`. Only present where Splunk AI Assistant for SPL is active. |
 | MCP server telemetry | `_internal` | `mcp_monitoring_dashboard` | Written by the official Splunk MCP Server app: every `tools/call` with `tool_name`, `username`, `source_ip`, `execution_time_seconds`; `auth_failure`; `spl_safety_rejection`. Only present where that app runs. |
 
 ### 2.2 What counts as "MCP traffic"
 
 Audit side (macro `mcp_audit_searches`) — a search is MCP traffic when **either**:
 
-1. **Provenance** — the event carries `provenance="MCP:<server>:<tool>"`. The official Splunk MCP Server stamps every tool call this way (all tools, including `splunk_get_info`, are executed as searches). No configuration; works for any account, including `admin`.
+1. **Provenance** — the event carries `provenance="MCP:<server>:<tool>"`. The official Splunk MCP Server stamps every tool that runs SPL this way, including `splunk_get_info`. Tools that call another service (`saia_*`, `o11y_*`) leave no search in `_audit`; they are visible in the server telemetry only. No configuration; works for any account, including `admin`.
 2. **Registered account** — the user is listed in `mcp_users.csv`. This is how a custom MCP server without provenance is covered.
 
 REST side (macro `mcp_rest_clients`) — a `splunkd_access` row counts when its user-agent matches `mcp_user_agents.csv` **or** it hits `/services/mcp`.
 
 Two implementation details worth knowing:
 
-- **Provenance is re-extracted.** Splunk's automatic key=value extraction returns the *first* `provenance=` in the event, which is wrong whenever the SPL text itself contains that string (the real stamp follows the search text). The macro uses a greedy rex that takes the *last* occurrence.
+- **The raw event is parsed, not Splunk's fields** (macro `mcp_parse_audit_raw`). The automatic `search` field ends at the first single quote, so `... | eval a='b' | delete` would look harmless. splunkd also shortens SPL of more than about 8,000 characters on the `granted` event; the end event has it whole and wins. The automatic `provenance` field returns the *first* occurrence, which may be SPL text.
 - **`/services/mcp` requests are logged with user `-`.** The MCP server validates the token itself, so splunkd does not know the user at access-log time. The telemetry log is what ties those calls to a username and source IP.
 
 ### 2.3 Patterns flagged (`mcp_antipattern_check`)
 
+Comments (three backticks) are removed first. Commands that only compute (`eval`, `where`, `stats`, ...) are ignored when index terms and time modifiers are read.
+
 | Flag | Fires when | Weight |
 |---|---|---:|
-| `is_export_or_delete` | a pipe is followed by `outputcsv`, `outputlookup`, `collect`, `mcollect`, `meventcollect`, `tscollect`, `sendemail`, `sendalert`, `dump`, `script`, `run`, `runshellscript` or `delete` | **15** |
-| `is_wildcard_index` | `index=*`, `index="*"`, `index=_*`, or a bare `*` / `_*` inside `index IN (...)` | **5** |
+| `is_export_or_delete` | a pipe is followed by `outputcsv`, `outputlookup`, `collect` (and its aliases and variants), `sendemail`, `sendalert`, `dbxoutput`, `into`, `dump`, `script`, `run`, `runshellscript` or `delete` | **15** |
+| `is_sensitive_index` | the query names an index in `mcp_sensitive_indexes.csv`, or a wildcard / `index!=` in the query covers one | **8** |
+| `is_wildcard_index` | `index=*`, `index::*`, `index="*"`, `index=_*`, a bare `*` / `_*` inside `index IN (...)`, or `index!=x` without a positive index term | **5** |
+| `is_llm_command` | `\| ai` | **5** |
 | `is_dbinspect_all` | `dbinspect index=*` (quoted or not) | **4** |
 | `is_overly_wide_time` | the effective time window is ≥ 30 days | **3** |
-| `is_no_time_bound` | an event search with no inline `earliest=`/`latest=` **and** no dispatched start time; generating commands (`rest`, `makeresults`, `inputlookup`, `inputcsv`, `eventcount`, `dbinspect`, `loadjob`, `gentimes`, `savedsearch`) are exempt | **3** |
-| `is_opaque_savedsearch` | `\| savedsearch` — the saved search's own SPL is not in the audit event | **1** |
+| `is_no_time_bound` | an event search without a start time; generating commands are exempt; never set together with `is_overly_wide_time` | **3** |
+| `is_bulk_raw` | ≥ `mcp_bulk_query_rows` (10,000) rows returned and no aggregating command | **3** |
+| `is_opaque_savedsearch` | saved search, macro or SPL2 — the SPL that really ran is not in the audit event | **1** |
 | `is_len_raw` | `len(_raw)` | **1** |
 
-The macro also emits `time_window_days`:
+Also emitted: `mcp_indexes` (index terms found), `sensitive_indexes` (the ones that matched), `is_raw_result` and `time_window_days`, the widest of:
 
-1. inline `earliest=-<n><unit>` (all Splunk units and long forms; `mon`=30d, `q`=91d, `y`=365d) or an epoch `earliest=<n>` (window = event time − epoch, so `earliest=0` is "all time");
-2. otherwise the dispatched range: `apiEndTime − apiStartTime` from the audit event (`ZERO_TIME` end = event time);
-3. otherwise null.
+1. every inline `earliest=` / `latest=` pair, each evaluated in its own search segment with `relative_time()`; epochs and `MM/DD/YYYY:HH:MM:SS` are understood;
+2. the effective range from the end event (`search_lt − search_et`), else the dispatched range (`apiEndTime − apiStartTime`) when the main search has no inline modifier.
 
-Not parsed: absolute date strings (`earliest="11/21/2026:00:00:00"`). Patterns are matched on the SPL text, so a pattern inside a quoted string literal also matches.
+`index=*` does not cover indexes that start with `_`, as in Splunk itself. Whether the account's role may actually read a sensitive index is not checked. Patterns inside a quoted string literal also match.
 
 ### 2.4 Risk score (`mcp_risk_score`)
 
 ```
-risk_weight = is_export_or_delete*15 + is_wildcard_index*5 + is_dbinspect_all*4
-            + is_overly_wide_time*3 + is_no_time_bound*3
-            + is_opaque_savedsearch*1 + is_len_raw*1
+risk_weight = is_export_or_delete*15 + is_sensitive_index*8 + is_wildcard_index*5
+            + is_llm_command*5 + is_dbinspect_all*4 + is_overly_wide_time*3
+            + is_no_time_bound*3 + is_bulk_raw*3 + is_opaque_savedsearch*1 + is_len_raw*1
 risk_score  = risk_weight
             + (is_off_hours ? 2 : 0)             # only if risk_weight > 0
             + (result_count > 100000 ? 5 : 0)    # only if risk_weight > 0
@@ -96,7 +101,12 @@ To change weights, copy the `mcp_risk_score` stanza to `local/macros.conf` and e
 | Macro | Purpose |
 |---|---|
 | `audit_index`, `internal_index` | Index indirection — override in `local/macros.conf` if remapped. |
-| `mcp_audit_searches` | One row per MCP search (`info=granted`), with `mcp_provenance`, `mcp_server`, `mcp_tool`, `mcp_detected_by`, and `result_count` / `event_count` / `scan_count` / `total_run_time` folded in from the completion event by `search_id`. Drops indexer-side `remote_*` copies. **Ends in transforming commands** — set the time range on the search job and filter afterwards with `\| search user=...`. |
+| `mcp_audit_searches` | One row per MCP search (`info=granted`), with `mcp_provenance`, `mcp_server`, `mcp_tool`, `mcp_detected_by`, and `result_count` / `event_count` / `scan_count` / `total_run_time` folded in from the end event by `search_id`. Drops indexer-side `remote_*` copies. **Ends in transforming commands** — set the time range on the search job and filter afterwards with `\| search user=...`. |
+| `mcp_parse_audit_raw` | Replaces `search` with the full SPL and sets `mcp_provenance`, both parsed from `_raw`. |
+| `mcp_sensitive_list` | The sensitive-index list as one string literal, for use inside `eval`. |
+| `mcp_bulk_query_rows`, `mcp_bulk_hourly_rows` | Thresholds (10000 / 50000). |
+| `mcp_ai_assistant_chats` | Splunk AI Assistant chat messages. `content` is conversation text: treat as personal data. |
+| `mcp_llm_command_searches` | Searches by any account that use `\| ai`. |
 | `mcp_spl_extract` | Adds `spl_body`: the SPL the agent sent, without the leading `search` and without the MCP server's `\| head N \| export ...` wrapper. |
 | `mcp_antipattern_check` | Adds the `is_*` flags and `time_window_days` (§2.3). Input: `search`, optionally `apiStartTime` / `apiEndTime` / `_time`. |
 | `mcp_risk_score` | Adds `risk_weight`, `is_off_hours`, `risk_score`, `risk_band` (§2.4). |
@@ -111,12 +121,16 @@ To change weights, copy the `mcp_risk_score` stanza to `local/macros.conf` and e
 
 ### 3.2 Lookups and KV collections
 
+All lists you edit are shipped as `<name>.csv.default`. Splunk renames such a file to `<name>.csv` on first use when none exists, so an upgrade never replaces your copy (verified on 9.4 and 10.4). `mcp_tool_catalog.csv` and `regex_fixtures.csv` belong to the app and are replaced.
+
 - **`mcp_users.csv`** — `user,role,description`. Registered MCP service accounts. Admin-writable.
 - **`mcp_excluded_users.csv`** — `user,scope,reason`. `scope=all`: internal identity, filtered everywhere. `scope=capability`: hidden only from the capability-based account list. A local copy without the `scope` column behaves as all rows `scope=all` (pre-1.2 behaviour).
 - **`mcp_user_agents.csv`** — `useragent_pattern,client_label`. Wildcard, case-insensitive.
-- **`mcp_tool_catalog.csv`** — `tool,category`. Static catalog of the official server's tools; the columns of the access matrix. (The server's own `mcp_tools_enabled` KV collection is not readable across apps through `| rest`, so the catalog is shipped.)
+- **`mcp_tool_catalog.csv`** — `tool,category`. Static catalog of the official server's tools; reference for writing `mcp_tool_denied.csv`; names as documented for MCP server 2.2. (The server's own `mcp_tools_enabled` KV collection is not readable across apps through `| rest`, so the catalog is shipped.)
+- **`mcp_sensitive_indexes.csv`** — `index,reason`. Wildcards allowed. Ships empty.
 - **`mcp_tool_denied.csv`** — `user,tool`. Your governance deny policy. Not enforced by the MCP server.
-- **`regex_fixtures.csv`** — `test_id,anti_pattern,expected,search,notes,apiStartTime,apiEndTime`. 80 cases for the self-test. Add a row whenever you change detection.
+- **`regex_fixtures.csv`** — `test_id,anti_pattern,expected,search,notes,apiStartTime,apiEndTime,search_et,search_lt,result_count,sensitive_list,info,raw` (`raw` = a whole audit event, to test the parsing). 128 cases for the self-test. Add a row whenever you change detection.
+- **`mcp_baseline`** (KV) — `user, kind, value, first_seen, last_seen`; `kind` is `index`, `tool` or `account`. Delete an account's rows to make it learn again.
 - **`mcp_heartbeat`** (KV) — `mcp_id, last_seen, host, kind, user`. One row per MCP server.
 
 ### 3.3 Saved searches
@@ -127,6 +141,10 @@ To change weights, copy the `mcp_risk_score` stanza to `local/macros.conf` and e
 | `Alert - Wildcard Index Used` | `*/5` | `-6m@m … -1m@m` | severity 4; suppress by `user` 30 min |
 | `Alert - Overly Wide Time Range` | `*/5` | `-6m@m … -1m@m` | severity 3; ≥ 30 d or all time; suppress by `user` 30 min |
 | `Alert - MCP Authentication Failures` | `3-58/5` | `-16m@m … -1m@m` | severity 4; ≥ 5 failures per `source_ip`; suppress by `source_ip` 60 min |
+| `Alert - Sensitive Index Accessed` | `*/5` | `-6m@m … -1m@m` | severity 4; suppress by `user,sensitive_indexes` 60 min |
+| `Alert - Bulk Raw Data Read` | `22 * * * *` | `-61m@m … -1m@m` | severity 4; suppress by `user` 4 h |
+| `Alert - First-Time Index or Tool` | `12 * * * *` | `-61m@m … -1m@m` | severity 3; also writes `mcp_baseline`, so keep it scheduled |
+| `Alert - Query Volume Spike` | `17 * * * *` | `-7d@h … @h` | severity 3; suppress by `user` 4 h |
 | `Alert - Unlisted MCP Account` | `7 * * * *` | `-61m@m … -1m@m` | severity 3; suppress by `user` 24 h |
 | `Heartbeat - Official MCP Server` | `*/5` | – | upserts `splunk-mcp-server` into `mcp_heartbeat` while the app is enabled |
 | `Daily Query Volume`, `Anti-Pattern Offenders`, `REST Endpoint Distribution`, `Top SPLs` | not scheduled | 7 d / 7 d / 24 h / 24 h | on-demand reports |
@@ -163,7 +181,7 @@ No object is exported outside the app.
 
 ## 5. Resource footprint
 
-- No real-time searches. Scheduled: four 5-minute searches over ≤ 15 minutes of `_audit` / `_internal`, one hourly search over one hour, one `| rest` heartbeat every 5 minutes.
+- No real-time searches. Scheduled: five 5-minute searches over ≤ 15 minutes of `_audit` / `_internal`, three hourly searches over one hour, one hourly search over 7 days of MCP audit events, one `| rest` heartbeat every 5 minutes.
 - Dashboards dispatch one base search per data source; Risk reads 7 days of MCP audit events.
 - No data duplication — no new index, no summary indexing.
 
@@ -200,8 +218,8 @@ Reload: `splunk _internal call /debug/refresh`. A view that is stale for one use
 
 ## 7. Roadmap
 
-- **Next:** sensitive-index lookup with a risk multiplier; data-exfiltration signal (large raw result sets without aggregation); failed / denied search panel; sessionization of an agent's queries; resolving saved-search bodies for `| savedsearch`.
-- **Later:** KV-backed account registry with an in-app editor; human-vs-agent baseline; correlation of `/services/mcp` access-log rows with telemetry by source IP.
+- **Next:** alert on denied tools; resolving saved-search and macro bodies; SPL2 patterns; sessionization of an agent's queries.
+- **Later:** in-app editor for the lists; correlation of `/services/mcp` access-log rows with telemetry by source IP.
 
 ---
 

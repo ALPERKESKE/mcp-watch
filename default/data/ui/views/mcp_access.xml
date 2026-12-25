@@ -15,12 +15,12 @@
 
   <row>
     <panel>
-      <title>MCP accounts</title>
+      <title>MCP accounts — admin_rights YES = the account can change anything, including this app</title>
       <table>
         <search>
           <query><![CDATA[| rest splunk_server=local /services/authentication/users
-            | eval user=title, roles=mvjoin('roles',", "), cap=if(match(mvjoin('capabilities'," "),"mcp_tool_execute"),"capability",null())
-            | fields user roles cap
+            | eval user=title, roles=mvjoin('roles',", "), cap=if(match(mvjoin('capabilities'," "),"mcp_tool_execute"),"capability",null()), admin_rights=if(match(mvjoin('capabilities'," "),"admin_all_objects"),"YES","no")
+            | fields user roles cap admin_rights
             | join type=left user [ search `mcp_rest_clients` | stats count as rest_calls values(client_label) as detected_as by user ]
             | join type=left user [ search `mcp_audit_searches` | stats count as mcp_queries values(mcp_detected_by) as audit_signal by user ]
             | join type=left user [ | inputlookup mcp_users.csv | eval listed="yes" | fields user listed ]
@@ -29,7 +29,7 @@
             | eval detected_via=mvjoin(mvappend(if(isnull(excluded),cap,null()), audit_signal, if(isnotnull(detected_as),"user-agent",null())),", ")
             | fillnull value="no" listed
             | fillnull value=0 mcp_queries rest_calls
-            | table user roles detected_via detected_as mcp_queries rest_calls listed
+            | table user roles admin_rights detected_via detected_as mcp_queries rest_calls listed
             | sort - mcp_queries - rest_calls]]></query>
           <earliest>$tr.earliest$</earliest>
           <latest>$tr.latest$</latest>
@@ -38,34 +38,44 @@
         </search>
         <option name="drilldown">none</option>
         <option name="count">20</option>
+        <format type="color" field="admin_rights">
+          <colorPalette type="map">{"YES":#f8be34}</colorPalette>
+        </format>
       </table>
     </panel>
   </row>
 
   <row>
     <panel>
-      <title>User × Tool — ✓ may use · ✓ used · ✗ denied by mcp_tool_denied.csv · ✗ USED denied but used · ● used without a capability grant</title>
+      <title>Tool × User — ✓ used · ✗ denied by mcp_tool_denied.csv · ✗ USED denied but used · ● used without a capability grant · empty = not used</title>
       <table>
         <search>
-          <query><![CDATA[| inputlookup mcp_tool_catalog | stats values(tool) as tool
-            | appendcols [ | rest splunk_server=local /services/authentication/users | search [ | rest splunk_server=local /services/authorization/roles | search capabilities=mcp_tool_execute OR imported_capabilities=mcp_tool_execute | rename title as roles | fields roles ] | search NOT [ | inputlookup mcp_excluded_users | rename user as title | fields title ] | stats values(title) as user ]
-            | where isnotnull(user) | mvexpand user | mvexpand tool
-            | join type=left user tool [ | inputlookup mcp_tool_denied | eval denied="yes" ]
-            | eval policy=if(denied=="yes","denied","granted")
-            | fields user tool policy
+          <!-- Use is counted from three sources: provenance (tools that run
+               SPL), the MCP server's own log (every tool, including saia_*
+               which never reach _audit as searches) and REST calls of custom
+               clients. A deny row counts for any account, with or without the
+               MCP capability. -->
+          <query><![CDATA[| inputlookup mcp_tool_denied
+            | where isnotnull(user) AND user!="" AND isnotnull(tool)
+            | eval denied=1 | fields user tool denied
             | append [ search `mcp_audit_searches` | where mcp_detected_by="provenance" | stats count as used by user mcp_tool | rename mcp_tool as tool ]
+            | append [ search `mcp_server_telemetry` | where rpc_method="tools/call" AND isnotnull(tool_name) AND isnotnull(username) | stats count as used by username tool_name | rename username as user, tool_name as tool ]
             | append [ search `mcp_rest_clients` | search user!="-" client_label!="Official Splunk MCP Server" | `mcp_rest_tool_infer` | stats count as used by user inferred_tool | rename inferred_tool as tool ]
-            | stats values(policy) as policy sum(used) as used by user tool
-            | eval cell=case(policy=="denied" AND used>0,"✗ USED", policy=="denied","✗", used>0 AND isnull(policy),"● used", used>0,"✓ used", true(),"✓")
-            | chart limit=0 values(cell) over user by tool]]></query>
+            | append [ | rest splunk_server=local /services/authentication/users | where match(mvjoin('capabilities'," "),"mcp_tool_execute") | eval user=title, capable=1 | fields user capable ]
+            | eventstats max(capable) as capable by user
+            | where isnotnull(tool)
+            | stats max(denied) as denied sum(used) as used max(capable) as capable by user tool
+            | eval cell=case(denied=1 AND used>0,"✗ USED", denied=1,"✗", isnull(capable),"● used", true(),"✓ used")
+            | chart limit=0 values(cell) over tool by user]]></query>
           <earliest>$tr.earliest$</earliest>
           <latest>$tr.latest$</latest>
           <refresh>2m</refresh>
           <refreshType>delay</refreshType>
         </search>
         <option name="drilldown">none</option>
+        <option name="count">20</option>
         <format type="color">
-          <colorPalette type="map">{"✗":#dc4e41,"✗ USED":#a1160a,"✓":#9bd19a,"✓ used":#53a051,"● used":#f8be34}</colorPalette>
+          <colorPalette type="map">{"✗":#dc4e41,"✗ USED":#a1160a,"✓ used":#53a051,"● used":#f8be34}</colorPalette>
         </format>
       </table>
     </panel>

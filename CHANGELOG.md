@@ -6,6 +6,58 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.3.0] — 2026-12-25
+
+Closes the ways a query could slip past the checks, stops upgrades from
+resetting your lists, and adds sensitive-index, new-behaviour and AI-use
+monitoring. Tested on Splunk 9.4 and 10.4 with Splunk MCP Server 1.1.3.
+
+### Upgrade notes
+
+- **Your lists are kept from now on.** Installing 1.1 or 1.2 over an older
+  version replaced `mcp_users.csv`, `mcp_tool_denied.csv`,
+  `mcp_excluded_users.csv` and `mcp_user_agents.csv` with the shipped files.
+  Check them once and restore from a backup if needed.
+- **Risk numbers will change**: more queries are recognised, and some false
+  alarms are gone.
+- **The `power` role can no longer edit** the app's macros, lists and searches
+  (heartbeats excepted).
+- "First-time" alerts start after 7 days of history per account.
+
+### Added
+
+- **Sensitive indexes**: `mcp_sensitive_indexes.csv`, flag
+  `is_sensitive_index` (+8), alert and panel. Matches names, wildcards in
+  either direction and `index!=...`.
+- **Alerts** *First-Time Index or Tool*, *Query Volume Spike* and *Bulk Raw
+  Data Read*; KV collection `mcp_baseline`; "First-time use" panel.
+- **AI use outside MCP**: Splunk AI Assistant conversations (who, how often,
+  third-party LLM) and `| ai` searches by any account.
+- Flags `is_llm_command` (+5) and `is_bulk_raw` (+3).
+- *Access* shows which MCP accounts have admin rights.
+- Tool catalog covers MCP server 2.2 (14 → 65 tools).
+- Self-test: 80 → 128 cases, including whole raw audit events.
+
+### Fixed
+
+- **Everything after the first single quote was invisible to the checks**
+  (`| eval a='b' | delete` scored 0), because Splunk's automatic `search` field
+  ends there. SPL longer than about 8,000 characters was cut as well.
+- **Undetected**: `index::*`; `index!=x`; a comment between the pipe and the
+  command; `summaryindex` / `sumindex`; `earliest=-y`; absolute dates; a wide
+  subsearch behind a narrow main search; `latest=` without `earliest=`; macros.
+- **False alarm**: `earliest=-60d latest=-59d` counted as 60 days.
+- **Cost and time range were missing for cancelled and failed searches.**
+- Multi-line SPL was shown with its first line only, and an agent's own
+  trailing `| head N` was removed from the display.
+- **Tool matrix**: `saia_*` calls never appeared, and a denied tool used by an
+  account without the MCP capability was not reported as a violation. The table
+  now lists tools as rows and only those used or denied.
+- Documentation: not every MCP tool runs as a search; tool access can be mapped
+  to roles since MCP server 1.3.
+
+---
+
 ## [1.2.0] — 2026-11-21
 
 Detection overhaul after a full review against a live Splunk 10.4 + Splunk MCP

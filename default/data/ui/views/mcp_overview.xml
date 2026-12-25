@@ -143,6 +143,7 @@
         <div style="padding:6px 12px;font-size:12px;line-height:1.6;color:#6b7785;">
           <b>Setup.</b> Official Splunk MCP Server: nothing to configure. Custom MCP server: add its Splunk account to
           <code>mcp_users.csv</code> (<a href="/manager/mcp_watch/data/lookup-table-files">Lookup table files</a>).
+          To watch sensitive data, list the indexes in <code>mcp_sensitive_indexes.csv</code>.
           Liveness: UP = queried in the last hour · IDLE = alive, no queries · STALE = no heartbeat. Details in the app's <code>README.md</code>.
         </div>
       </html>

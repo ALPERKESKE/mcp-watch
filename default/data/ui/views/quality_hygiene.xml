@@ -3,7 +3,7 @@
   <description>Risky MCP queries over the last 7 days: what was flagged, how severe, and the queries behind it.</description>
 
   <search id="base_7d">
-    <query>`mcp_audit_searches` | `mcp_spl_extract` | `mcp_antipattern_check` | `mcp_risk_score` | fields _time user spl_body mcp_tool time_window_days risk_score risk_band is_wildcard_index is_len_raw is_dbinspect_all is_no_time_bound is_overly_wide_time is_export_or_delete is_opaque_savedsearch</query>
+    <query>`mcp_audit_searches` | `mcp_spl_extract` | `mcp_antipattern_check` | `mcp_risk_score` | fields _time user spl_body time_window_days risk_score risk_band is_wildcard_index is_len_raw is_dbinspect_all is_no_time_bound is_overly_wide_time is_export_or_delete is_opaque_savedsearch is_sensitive_index sensitive_indexes is_bulk_raw is_llm_command result_count mcp_tool</query>
     <earliest>-7d</earliest>
     <latest>now</latest>
   </search>
@@ -13,7 +13,7 @@
       <title>Risky queries % · MEDIUM+ (7d)</title>
       <html>
         <div style="text-align:left;margin:-8px 0 -14px 4px;position:relative;z-index:30;">
-          <span title="Risky queries % = share of MCP queries that reach the MEDIUM band or higher (risk_score &#8805; 3). 0% = clean.&#10;&#10;Per-query weights:&#10;export / script / delete command   +15  (single fire = CRITICAL)&#10;index=*   +5&#10;dbinspect index=*   +4&#10;time window &#8805; 30d (real dispatched range)   +3&#10;event search over all time   +3&#10;| savedsearch (body not inspectable)   +1&#10;len(_raw)   +1&#10;bonus: off-hours &amp; risky   +2&#10;bonus: &gt;100k rows &amp; risky   +5&#10;&#10;Bands: CRITICAL &#8805;15 · HIGH &#8805;8 · MEDIUM &#8805;3 · LOW &#8805;1." style="cursor:help;color:#5ca3f7;font-size:17px;font-weight:bold;">&#9432;</span>
+          <span title="Risky queries % = share of MCP queries that reach the MEDIUM band or higher (risk_score &#8805; 3). 0% = clean.&#10;&#10;Per-query weights:&#10;export / script / delete command   +15  (single fire = CRITICAL)&#10;sensitive index (your list)   +8&#10;index=*   +5&#10;| ai (results sent to a language model)   +5&#10;dbinspect index=*   +4&#10;time window &#8805; 30d (real dispatched range)   +3&#10;event search over all time   +3&#10;10,000+ raw rows without aggregation   +3&#10;| savedsearch, macro or SPL2 (not inspectable)   +1&#10;len(_raw)   +1&#10;bonus: off-hours &amp; risky   +2&#10;bonus: &gt;100k rows &amp; risky   +5&#10;&#10;Bands: CRITICAL &#8805;15 · HIGH &#8805;8 · MEDIUM &#8805;3 · LOW &#8805;1." style="cursor:help;color:#5ca3f7;font-size:17px;font-weight:bold;">&#9432;</span>
         </div>
       </html>
       <single>
@@ -61,10 +61,14 @@
               sum(is_no_time_bound)    as no_time_bound,
               sum(is_overly_wide_time) as wide_time_window,
               sum(is_export_or_delete) as export_or_delete,
-              sum(is_opaque_savedsearch) as opaque_savedsearch
+              sum(is_opaque_savedsearch) as opaque_savedsearch,
+              sum(is_sensitive_index)  as sensitive_index,
+              sum(is_bulk_raw)         as bulk_raw,
+              sum(is_llm_command)      as llm_command
             | transpose
             | rename column as anti_pattern, "row 1" as hits
-            | eval anti_pattern = case(anti_pattern=="wildcard_index", "index=*", anti_pattern=="len_raw", "len(_raw)", anti_pattern=="dbinspect_all", "dbinspect index=*", anti_pattern=="no_time_bound", "event search over all time", anti_pattern=="wide_time_window", "window of 30d or more", anti_pattern=="export_or_delete", "export / script / delete command", anti_pattern=="opaque_savedsearch", "| savedsearch (not inspectable)", true(), anti_pattern)
+            | eval anti_pattern = case(anti_pattern=="wildcard_index", "index=*", anti_pattern=="len_raw", "len(_raw)", anti_pattern=="dbinspect_all", "dbinspect index=*", anti_pattern=="no_time_bound", "event search over all time", anti_pattern=="wide_time_window", "window of 30d or more", anti_pattern=="export_or_delete", "export / script / delete command", anti_pattern=="opaque_savedsearch", "saved search / macro / SPL2 (not inspectable)", anti_pattern=="sensitive_index", "sensitive index", anti_pattern=="bulk_raw", "bulk raw rows", anti_pattern=="llm_command", "| ai command", true(), anti_pattern)
+            | where hits > 0
             | sort - hits</query>
         </search>
         <option name="charting.chart">bar</option>
@@ -83,6 +87,41 @@
         </search>
         <option name="charting.chart">pie</option>
       </chart>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Sensitive index access — indexes from mcp_sensitive_indexes.csv</title>
+      <table>
+        <search base="base_7d">
+          <query>where is_sensitive_index=1
+            | mvexpand sensitive_indexes
+            | stats count as queries, sum(result_count) as rows_returned, values(mcp_tool) as tools, latest(_time) as last_access by sensitive_indexes user
+            | convert timeformat="%Y-%m-%d %H:%M:%S" ctime(last_access)
+            | rename sensitive_indexes as index
+            | sort - queries</query>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+    <panel>
+      <title>First-time use — index or tool an account had never used before (7d)</title>
+      <table>
+        <search>
+          <!-- Written hourly by "MCP-Watch - Alert - First-Time Index or Tool".
+               Accounts are listed once they have 7 days of history. -->
+          <query>| inputlookup mcp_baseline
+            | eventstats min(first_seen) as account_since by user
+            | where kind!="account" AND first_seen &gt;= relative_time(now(),"-7d") AND first_seen - account_since &gt;= 7*86400
+            | sort - first_seen
+            | convert timeformat="%Y-%m-%d %H:%M:%S" ctime(first_seen)
+            | table first_seen user kind value</query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
     </panel>
   </row>
 
