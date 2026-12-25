@@ -89,7 +89,7 @@ The tool-call, rejected-login and refused-SPL panels read `_internal` sourcetype
 | **MCP clients seen on REST** | Clients whose user-agent matches `mcp_user_agents.csv` or that hit the MCP endpoint (`/services/mcp`) — where custom / community MCP servers surface. `admin` is not filtered here. |
 
 ### Settings
-Three pages in the menu under *Settings*. Everyone can look; only administrators can change anything.
+Three pages in the menu under *Settings*, visible to administrators only (roles `admin` and `sc_admin`). To let another role in, give it read access to the views `mcp_alerts`, `mcp_mail` and `mcp_lists`; it can then look, but not change anything.
 
 | Page | What you do there |
 |------|-------------------|
@@ -222,7 +222,7 @@ Lists you edit are shipped as `*.csv.default`; Splunk turns them into `*.csv` on
 
 - **What is and is not seen.** With the official Splunk MCP Server everything is automatic (provenance + server telemetry). A custom MCP server is seen through `mcp_users.csv` (its searches), `mcp_user_agents.csv` / the MCP endpoint (its REST calls) and its heartbeat. A custom MCP that searches through a shared account nobody registered, with a generic user-agent, is **not** detected.
 - **Distributed deployments.** Install on search heads. Indexer-side `remote_*` audit copies are ignored and all `| rest` calls are pinned to the local search head. The server-telemetry panels read the official server's log from `_internal`; in a search head cluster, forward the search heads' `_internal` to the indexers (standard practice) so every member sees it.
-- **Permissions.** The **Settings** pages work with your own Splunk rights: administrators can change alerts, recipients and lists, everyone else can only look. Trigger history needs read access to `_audit`. The **Access** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). Everything else only needs read access to `_audit` and `_internal`.
+- **Permissions.** The **Settings** pages are visible to administrators only. The lists and alerts behind them stay readable for other users of the app, because the dashboards need them. Trigger history needs read access to `_audit`. The **Access** dashboard runs `| rest /services/authentication/users` and `/authorization/roles`, so a viewer needs a role with `list_users` / REST access (admin / power / sc_admin). Everything else only needs read access to `_audit` and `_internal`.
 - **Nothing is exported globally** — macros, lookups and searches are private to the app.
 - **Privacy:** reads audit data in place, including the SPL people and agents ran. The Splunk AI Assistant stores full conversations in `_audit`; MCP-Watch shows only who used it and how often, never the text. No data leaves your Splunk environment. No telemetry of its own.
 

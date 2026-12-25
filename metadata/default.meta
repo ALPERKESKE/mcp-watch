@@ -13,6 +13,17 @@
 []
 access = read : [ * ], write : [ admin, sc_admin ]
 
+# The Settings pages are for administrators only. Without read access Splunk
+# leaves them out of the menu and refuses the address as well.
+[views/mcp_alerts]
+access = read : [ admin, sc_admin ], write : [ admin, sc_admin ]
+
+[views/mcp_mail]
+access = read : [ admin, sc_admin ], write : [ admin, sc_admin ]
+
+[views/mcp_lists]
+access = read : [ admin, sc_admin ], write : [ admin, sc_admin ]
+
 # Liveness heartbeat KV collection. External MCPs / sidecars upsert here; the
 # sending account needs one of these roles (or add its role in local.meta).
 [collections/mcp_heartbeat]

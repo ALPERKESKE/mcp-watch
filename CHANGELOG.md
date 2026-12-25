@@ -31,7 +31,7 @@ monitoring. Tested on Splunk 9.4 and 10.4 with Splunk MCP Server 1.1.3.
   either direction and `index!=...`.
 - **Alerts** *First-Time Index or Tool*, *Query Volume Spike* and *Bulk Raw
   Data Read*; KV collection `mcp_baseline`; "First-time use" panel.
-- **Settings menu** with three pages. *Alert settings*: switch each alert on or
+- **Settings menu** with three pages, for administrators only. *Alert settings*: switch each alert on or
   off, test it, see what triggered. *Mail settings*: the list of e-mail
   recipients. *Lookup settings*: edit the five lists in the browser. Uses the
   ordinary Splunk alerts and lookup files.
