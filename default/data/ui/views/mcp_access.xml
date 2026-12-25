@@ -15,12 +15,18 @@
 
   <row>
     <panel>
-      <title>MCP accounts — admin_rights YES = the account can change anything, including this app</title>
+      <title>MCP accounts — administrator = can change anything, including this app · click a role to see all its rights</title>
       <table>
         <search>
           <query><![CDATA[| rest splunk_server=local /services/authentication/users
-            | eval user=title, roles=mvjoin('roles',", "), cap=if(match(mvjoin('capabilities'," "),"mcp_tool_execute"),"capability",null()), admin_rights=if(match(mvjoin('capabilities'," "),"admin_all_objects"),"YES","no")
-            | fields user roles cap admin_rights
+            | eval user=title, cap=if(match(mvjoin('capabilities'," "),"mcp_tool_execute"),"capability",null()), is_admin=if(match(mvjoin('capabilities'," "),"admin_all_objects"),1,0), role='roles'
+            | fields user role cap is_admin
+            | mvexpand role
+            | join type=left role [ | rest splunk_server=local /services/authorization/roles | eval role=title, label=title.if(title!="admin" AND isnotnull('imported_roles')," (inherits ".mvjoin('imported_roles',", ").")","") | fields role label ]
+            | eval label=coalesce(label, role)
+            | stats values(label) as roles first(cap) as cap max(is_admin) as is_admin by user
+            | eval roles=mvjoin(roles,", "), roles=roles.if(is_admin=1 OR match(roles,"\bsc_admin\b")," – administrator","")
+            | fields user roles cap
             | join type=left user [ search `mcp_rest_clients` | stats count as rest_calls values(client_label) as detected_as by user ]
             | join type=left user [ search `mcp_audit_searches` | stats count as mcp_queries values(mcp_detected_by) as audit_signal by user ]
             | join type=left user [ | inputlookup mcp_users.csv | eval listed="yes" | fields user listed ]
@@ -29,17 +35,23 @@
             | eval detected_via=mvjoin(mvappend(if(isnull(excluded),cap,null()), audit_signal, if(isnotnull(detected_as),"user-agent",null())),", ")
             | fillnull value="no" listed
             | fillnull value=0 mcp_queries rest_calls
-            | table user roles admin_rights detected_via detected_as mcp_queries rest_calls listed
+            | table user roles detected_via detected_as mcp_queries rest_calls listed
             | sort - mcp_queries - rest_calls]]></query>
           <earliest>$tr.earliest$</earliest>
           <latest>$tr.latest$</latest>
           <refresh>2m</refresh>
           <refreshType>delay</refreshType>
         </search>
-        <option name="drilldown">none</option>
+        <option name="drilldown">cell</option>
         <option name="count">20</option>
-        <format type="color" field="admin_rights">
-          <colorPalette type="map">{"YES":#f8be34}</colorPalette>
+        <drilldown>
+          <condition field="roles">
+            <link target="_blank"><![CDATA[search?q=| rest splunk_server=local /services/authentication/users | where title=$row.user|s$ | table title capabilities | mvexpand capabilities | rename title as user, capabilities as right&earliest=-1m&latest=now]]></link>
+          </condition>
+          <condition field="*"></condition>
+        </drilldown>
+        <format type="color" field="roles">
+          <colorPalette type="expression">case(match(value,"administrator$"),"#f8be34")</colorPalette>
         </format>
       </table>
     </panel>

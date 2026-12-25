@@ -83,7 +83,7 @@ The tool-call, rejected-login and refused-SPL panels read `_internal` sourcetype
 ### Access — time-range picker
 | Panel | What it shows |
 |-------|---------------|
-| **MCP accounts** | Every account that is an MCP client by any signal — capability, provenance, registration, user-agent — with roles and volumes. **admin_rights YES** means the account can change anything in Splunk, including this app. |
+| **MCP accounts** | Every account that is an MCP client by any signal — capability, provenance, registration, user-agent — with roles and volumes. **roles** also names the roles each one inherits from. Amber with the word *administrator* means the account can change anything in Splunk, including this app. Click the cell for the full list of the account's rights (capabilities). |
 | **Tool × User** | Tools that were used or are denied: **✓ used** · **✗** denied by your policy · **✗ USED** denied but used (violation) · **● used** used without a capability grant on record · empty = not used. Covers `saia_*` tools and accounts without the MCP capability. |
 | **Searchable index scope per MCP account** | The real data boundary — which indexes each account's roles may search (own + inherited). |
 | **MCP clients seen on REST** | Clients whose user-agent matches `mcp_user_agents.csv` or that hit the MCP endpoint (`/services/mcp`) — where custom / community MCP servers surface. `admin` is not filtered here. |
@@ -194,7 +194,7 @@ What an account can do is decided in Splunk and in the MCP server, not here:
 
 ### Harden the agent account
 
-An account that has, or inherits, the `admin` role can edit this app's macros and lists and thereby switch its own monitoring off. Only `admin` and `sc_admin` may write here (`power` no longer can), but that does not stop an agent that *is* an admin. Give agents a dedicated role that inherits from `user`, add `mcp_tool_execute` and limit its searchable indexes. **admin_rights** on *Access* shows who still has too much.
+An account that has, or inherits, the `admin` role can edit this app's macros and lists and thereby switch its own monitoring off. Only `admin` and `sc_admin` may write here (`power` no longer can), but that does not stop an agent that *is* an admin. Give agents a dedicated role that inherits from `user`, add `mcp_tool_execute` and limit its searchable indexes. **roles** on *Access* shows who still has too much.
 
 ---
 

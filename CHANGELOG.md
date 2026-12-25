@@ -39,7 +39,8 @@ monitoring. Tested on Splunk 9.4 and 10.4 with Splunk MCP Server 1.1.3.
   third-party LLM) and `| ai` searches by any account.
 - Coloured title bar on every dashboard panel (`appserver/static/mcp_watch.css`).
 - Flags `is_llm_command` (+5) and `is_bulk_raw` (+3).
-- *Access* shows which MCP accounts have admin rights.
+- *Access* shows from which roles an MCP account inherits, marks
+  administrators, and lists all rights of an account on click.
 - Tool catalog covers MCP server 2.2 (14 → 65 tools).
 - Self-test: 80 → 128 cases, including whole raw audit events.
 
